@@ -1,0 +1,251 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"xtesla/internal/store"
+)
+
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+
+	if err := s.store.Ping(ctx); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"status":   "error",
+			"database": "unavailable",
+			"time":     time.Now().UTC(),
+		})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":   "ok",
+		"database": "ok",
+		"time":     time.Now().UTC(),
+	})
+}
+
+func (s *Server) handleVehicles(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	vehicles, err := s.store.ListVehicles(ctx)
+	if err != nil {
+		s.internalError(w, "list vehicles", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, vehicles)
+}
+
+func (s *Server) handleVehicleStatus(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	status, err := s.store.VehicleStatus(ctx, carID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "车辆不存在")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "vehicle status", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleVehicleDrives(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	limit := parseIntQuery(r, "limit", 20, 1, 20)
+	offset := parseIntQuery(r, "offset", 0, 0, 100000)
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if date := r.URL.Query().Get("date"); date != "" {
+		startDate = date
+		endDate = date
+	}
+	if startDate != "" {
+		if _, err := time.Parse("2006-01-02", startDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if endDate != "" {
+		if _, err := time.Parse("2006-01-02", endDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if startDate != "" && endDate != "" && startDate > endDate {
+		writeError(w, http.StatusBadRequest, "开始日期不能晚于结束日期")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	page, err := s.store.ListDrives(
+		ctx,
+		carID,
+		startDate,
+		endDate,
+		limit,
+		offset,
+	)
+	if err != nil {
+		s.internalError(w, "list drives", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleDrive(w http.ResponseWriter, r *http.Request) {
+	driveID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	detail, err := s.store.DriveByID(ctx, driveID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "行程不存在")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "drive detail", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) handleVehicleStats(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	months := parseIntQuery(r, "months", 6, 1, 24)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	stats, err := s.store.MonthlyStats(ctx, carID, months)
+	if err != nil {
+		s.internalError(w, "vehicle stats", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (s *Server) handleVehicleCalendar(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	year := parseIntQuery(r, "year", 0, 0, 9999)
+	month := parseIntQuery(r, "month", 0, 0, 12)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	stats, err := s.store.CalendarStats(ctx, carID, year, month)
+	if err != nil {
+		s.internalError(w, "vehicle calendar", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, stats)
+}
+
+func (s *Server) handleVehicleTracks(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if date := r.URL.Query().Get("date"); date != "" {
+		startDate = date
+		endDate = date
+	}
+	if startDate == "" || endDate == "" {
+		writeError(w, http.StatusBadRequest, "缺少日期范围")
+		return
+	}
+	start, err := time.Parse("2006-01-02", startDate)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "日期格式无效")
+		return
+	}
+	end, err := time.Parse("2006-01-02", endDate)
+	if err != nil || start.After(end) {
+		writeError(w, http.StatusBadRequest, "日期范围无效")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+
+	tracks, err := s.store.Tracks(ctx, carID, startDate, endDate, 80, 64)
+	if err != nil {
+		s.internalError(w, "vehicle tracks", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, tracks)
+}
+
+func (s *Server) internalError(w http.ResponseWriter, operation string, err error) {
+	s.log.Error("request failed", "operation", operation, "error", err)
+	writeError(w, http.StatusInternalServerError, "服务内部错误")
+}
+
+func parseID(w http.ResponseWriter, value string) (int, bool) {
+	id, err := strconv.Atoi(value)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "无效的 ID")
+		return 0, false
+	}
+	return id, true
+}
+
+func parseIntQuery(r *http.Request, key string, fallback, minValue, maxValue int) int {
+	value := r.URL.Query().Get(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	if parsed < minValue {
+		return minValue
+	}
+	if parsed > maxValue {
+		return maxValue
+	}
+	return parsed
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	writeJSON(w, status, map[string]string{"error": message})
+}

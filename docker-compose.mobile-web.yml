@@ -1,0 +1,44 @@
+name: xtesla
+
+services:
+  mobile-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.runtime
+    image: xtesla-mobile-web:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LISTEN_ADDR: ":8080"
+      APP_TIMEZONE: Asia/Shanghai
+      DATABASE_HOST: database
+      DATABASE_PORT: "5432"
+      TZ: Asia/Shanghai
+    ports:
+      - "${WEB_PORT:-8088}:8080"
+    networks:
+      - teslamate
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/xtesla", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  teslamate:
+    external: true
+    name: teslamate_default

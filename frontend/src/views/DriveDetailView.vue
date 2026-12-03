@@ -1,0 +1,179 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { api } from '../api'
+import DriveChart from '../components/DriveChart.vue'
+import LocationMap from '../components/LocationMap.vue'
+import { enrichDriveAddresses } from '../geocode'
+import { usePageLoading } from '../refresh'
+import type { DriveDetail } from '../types'
+import {
+  averageSpeed,
+  driveEndName,
+  driveStartName,
+  formatDateTime,
+  formatDuration,
+  formatKm,
+  formatNumber,
+} from '../utils'
+
+const route = useRoute()
+const loading = ref(true)
+const refreshing = ref(false)
+const error = ref('')
+const detail = ref<DriveDetail | null>(null)
+
+const avgSpeed = computed(() =>
+  detail.value ? averageSpeed(detail.value.drive) : null,
+)
+const mapPoints = computed(
+  () =>
+    detail.value?.points.map((point) => ({
+      lat: point.latitude,
+      lng: point.longitude,
+    })) ?? [],
+)
+const startPoint = computed(() => {
+  const points = detail.value?.points
+  return points && points.length > 0 ? points[0] : null
+})
+const hasMap = computed(
+  () => startPoint.value != null || detail.value?.drive.start_latitude != null,
+)
+const mapLat = computed(
+  () => detail.value?.drive.start_latitude ?? startPoint.value?.latitude ?? null,
+)
+const mapLng = computed(
+  () => detail.value?.drive.start_longitude ?? startPoint.value?.longitude ?? null,
+)
+
+async function loadDrive() {
+  refreshing.value = true
+  const driveID = Number(route.params.id)
+  if (!Number.isInteger(driveID) || driveID <= 0) {
+    error.value = '无效的行程 ID'
+    loading.value = false
+    refreshing.value = false
+    return
+  }
+  error.value = ''
+  try {
+    detail.value = await api.drive(driveID)
+    void enrichDriveAddresses([detail.value.drive])
+  } catch (loadError) {
+    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+  } finally {
+    loading.value = false
+    refreshing.value = false
+  }
+}
+
+usePageLoading(computed(() => loading.value || refreshing.value))
+onMounted(loadDrive)
+</script>
+
+<template>
+  <section class="view">
+    <RouterLink to="/drives" class="back-link">‹ 返回行程</RouterLink>
+
+    <div v-if="loading" class="state-card">
+      <span class="spinner"></span>
+      <p>正在读取行程详情...</p>
+    </div>
+
+    <div v-else-if="error" class="state-card error-state">
+      <p>{{ error }}</p>
+      <RouterLink to="/drives" class="button">返回列表</RouterLink>
+    </div>
+
+    <template v-else-if="detail">
+      <header class="detail-head">
+        <p class="eyebrow">TRIP #{{ detail.drive.id }}</p>
+        <h1>行程详情</h1>
+      </header>
+
+      <article class="card trip-route-card">
+        <div class="trip-route-stop">
+          <span class="trip-route-marker start" aria-hidden="true">起</span>
+          <div class="trip-route-copy">
+            <div class="trip-route-meta">
+              <span>起点</span>
+              <time :datetime="detail.drive.start_date">
+                {{ formatDateTime(detail.drive.start_date) }}
+              </time>
+            </div>
+            <p
+              class="trip-route-address"
+              :title="driveStartName(detail.drive)"
+            >
+              {{ driveStartName(detail.drive) }}
+            </p>
+          </div>
+        </div>
+
+        <div class="trip-route-connector" aria-hidden="true"></div>
+
+        <div class="trip-route-stop">
+          <span class="trip-route-marker end" aria-hidden="true">终</span>
+          <div class="trip-route-copy">
+            <div class="trip-route-meta">
+              <span>终点</span>
+              <time
+                v-if="detail.drive.end_date"
+                :datetime="detail.drive.end_date"
+              >
+                {{ formatDateTime(detail.drive.end_date) }}
+              </time>
+              <span v-else class="trip-route-active">进行中</span>
+            </div>
+            <p
+              class="trip-route-address"
+              :title="driveEndName(detail.drive)"
+            >
+              {{ driveEndName(detail.drive) }}
+            </p>
+          </div>
+        </div>
+      </article>
+
+      <div class="metric-grid detail-metrics">
+        <article class="metric-card card">
+          <span>行驶距离</span>
+          <strong>{{ formatKm(detail.drive.distance_km) }}</strong>
+        </article>
+        <article class="metric-card card">
+          <span>行驶时长</span>
+          <strong>{{ formatDuration(detail.drive.duration_min) }}</strong>
+        </article>
+        <article class="metric-card card">
+          <span>平均速度</span>
+          <strong>{{ formatNumber(avgSpeed, 0) }}<small> km/h</small></strong>
+        </article>
+        <article class="metric-card card">
+          <span>最高速度</span>
+          <strong>{{ detail.drive.speed_max_kmh ?? '--' }}<small> km/h</small></strong>
+        </article>
+      </div>
+
+      <article v-if="hasMap" class="card">
+        <div class="section-head">
+          <h2>行程轨迹</h2>
+          <span>{{ detail.points.length }} 个采样点</span>
+        </div>
+        <LocationMap
+          :lat="mapLat"
+          :lng="mapLng"
+          :points="mapPoints"
+          height="260px"
+        />
+      </article>
+
+      <article v-if="detail.points.length > 1" class="card">
+        <div class="section-head">
+          <h2>速度与电量</h2>
+        </div>
+        <DriveChart :points="detail.points" />
+      </article>
+    </template>
+  </section>
+</template>

@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+.env.*
+*.log
+frontend/node_modules
+backend/xtesla
+backend/coverage.out

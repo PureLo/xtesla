@@ -1,0 +1,212 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api } from '../api'
+import { readCache, writeCache } from '../cache'
+import LocationMap from '../components/LocationMap.vue'
+import { usePageLoading } from '../refresh'
+import type { Footprints } from '../types'
+import { formatDateTime, formatKm } from '../utils'
+
+const loading = ref(true)
+const refreshing = ref(false)
+const error = ref('')
+const footprints = ref<Footprints | null>(null)
+const FOOTPRINTS_CACHE_TTL = 24 * 60 * 60 * 1000
+
+const places = computed(
+  () =>
+    footprints.value?.provinces.flatMap((province) =>
+      province.cities.flatMap((city) => {
+        if (city.latitude == null || city.longitude == null) {
+          return []
+        }
+        return [{
+          name: city.name,
+          visits: city.visits,
+          lat: city.latitude,
+          lng: city.longitude,
+        }]
+      }),
+    ) ?? [],
+)
+const mapCenter = computed(() => {
+  const first = places.value[0]
+  if (!first) {
+    return null
+  }
+  return { lat: first.lat, lng: first.lng }
+})
+const hasMap = computed(() => places.value.length > 0 && mapCenter.value != null)
+const averageTripKm = computed(() => {
+  const summary = footprints.value?.summary
+  if (!summary || summary.total_drives === 0) {
+    return null
+  }
+  return summary.distance_km / summary.total_drives
+})
+const rangeLabel = computed(() => {
+  const summary = footprints.value?.summary
+  if (!summary?.first_drive_at || !summary.last_drive_at) {
+    return '暂无完整时间范围'
+  }
+  return `${formatMonth(summary.first_drive_at)} - ${formatMonth(summary.last_drive_at)}`
+})
+
+function formatMonth(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return '--'
+  }
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+  }).format(date)
+}
+
+async function loadFootprints(refresh = false) {
+  if (refresh) {
+    refreshing.value = true
+  } else {
+    loading.value = true
+  }
+  error.value = ''
+  try {
+    const vehicles = await api.vehicles()
+    if (vehicles.length === 0) {
+      error.value = 'TeslaMate 中还没有车辆数据'
+      return
+    }
+    const vehicleID = vehicles[0].id
+    const cacheKey = `xtesla:cache:footprints:v1:${vehicleID}`
+    if (!refresh) {
+      const cached = readCache<Footprints>(cacheKey)
+      if (cached) {
+        footprints.value = cached
+        loading.value = false
+      }
+    }
+    const fresh = await api.footprints(vehicleID, refresh)
+    footprints.value = fresh
+    writeCache(cacheKey, fresh, FOOTPRINTS_CACHE_TTL)
+  } catch (loadError) {
+    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+  } finally {
+    loading.value = false
+    refreshing.value = false
+  }
+}
+
+usePageLoading(computed(() => loading.value || refreshing.value))
+onMounted(() => {
+  void loadFootprints()
+})
+</script>
+
+<template>
+  <section class="view footprints-view">
+    <div class="view-head">
+      <div>
+        <p class="eyebrow">TRAVEL FOOTPRINTS</p>
+        <h1>足迹</h1>
+      </div>
+      <span v-if="footprints" class="count-badge">
+        {{ footprints.summary.total_drives }} 段行程
+      </span>
+    </div>
+
+    <div v-if="loading" class="state-card">
+      <span class="spinner"></span>
+      <p>正在汇总城市足迹...</p>
+    </div>
+
+    <div v-else-if="error && !footprints" class="state-card error-state">
+      <p>{{ error }}</p>
+      <button class="button" type="button" @click="loadFootprints(true)">
+        重试
+      </button>
+    </div>
+
+    <template v-else-if="footprints">
+      <div class="footprint-summary">
+        <article class="footprint-kpi card">
+          <span>累计里程</span>
+          <strong>{{ formatKm(footprints.summary.distance_km, 0) }}</strong>
+          <small>{{ rangeLabel }}</small>
+        </article>
+        <article class="footprint-kpi card">
+          <span>历史行程</span>
+          <strong>{{ footprints.summary.total_drives }}</strong>
+          <small>平均 {{ formatKm(averageTripKm, 0) }} / 次</small>
+        </article>
+        <article class="footprint-kpi card">
+          <span>到访省份</span>
+          <strong>{{ footprints.summary.province_count }}</strong>
+          <small>依据行程地点</small>
+        </article>
+        <article class="footprint-kpi card">
+          <span>到访城市</span>
+          <strong>{{ footprints.summary.city_count }}</strong>
+          <small>不重复统计</small>
+        </article>
+      </div>
+
+      <article class="card footprint-map-card">
+        <div class="section-head">
+          <h2>城市足迹地图</h2>
+          <span>{{ places.length }} 个城市</span>
+        </div>
+        <div v-if="hasMap && mapCenter" class="footprint-map-body">
+          <LocationMap
+            :lat="mapCenter.lat"
+            :lng="mapCenter.lng"
+            :places="places"
+            height="100%"
+          />
+        </div>
+        <p v-else class="empty-text">暂无可定位的到访城市</p>
+        <p class="footprint-note">
+          绿色蒙版覆盖已到访城市的行政区域，标记中的数字为按自然日合并的到访天数。
+        </p>
+      </article>
+
+      <article class="card footprint-places-card">
+        <div class="section-head">
+          <h2>到过的省市</h2>
+          <span>
+            {{ footprints.summary.province_count }} 省 ·
+            {{ footprints.summary.city_count }} 市
+          </span>
+        </div>
+
+        <div v-if="footprints.provinces.length" class="province-list">
+          <section
+            v-for="province in footprints.provinces"
+            :key="province.name"
+            class="province-item"
+          >
+            <div class="province-head">
+              <strong>{{ province.name }}</strong>
+              <span>{{ province.cities.length }} 个城市</span>
+            </div>
+            <div class="city-pills">
+              <span
+                v-for="city in province.cities"
+                :key="city.name"
+                class="city-pill"
+                :title="city.last_visited ? `最近到访 ${formatDateTime(city.last_visited)}` : ''"
+              >
+                <span>{{ city.name }}</span>
+                <small>{{ city.visits }} 天</small>
+              </span>
+            </div>
+          </section>
+        </div>
+        <p v-else class="empty-text">暂无省市地址数据</p>
+
+        <p class="footprint-note">
+          依据 TeslaMate 已解析的行程起终点地址统计，未解析地点不计入。
+        </p>
+      </article>
+    </template>
+  </section>
+</template>

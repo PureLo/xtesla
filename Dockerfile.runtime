@@ -1,0 +1,17 @@
+FROM docker.1ms.run/library/alpine:latest
+
+RUN apk add --no-cache ca-certificates tzdata \
+    && addgroup -S app \
+    && adduser -S -G app app
+
+WORKDIR /app
+COPY build/xtesla /app/xtesla
+COPY frontend/dist /app/public
+
+ENV LISTEN_ADDR=:8080 \
+    WEB_DIST=/app/public \
+    TZ=Asia/Shanghai
+
+USER app
+EXPOSE 8080
+ENTRYPOINT ["/app/xtesla"]

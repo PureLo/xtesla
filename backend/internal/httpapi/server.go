@@ -1,0 +1,145 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"time"
+
+	"xtesla/internal/config"
+	"xtesla/internal/store"
+)
+
+type Server struct {
+	cfg          config.Config
+	store        *store.Store
+	mux          *http.ServeMux
+	log          *slog.Logger
+	footprintsMu sync.Mutex
+	footprints   map[int]footprintsCacheEntry
+	authFailures authFailures
+}
+
+func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server {
+	server := &Server{
+		cfg:          cfg,
+		store:        dataStore,
+		mux:          http.NewServeMux(),
+		log:          logger,
+		footprints:   make(map[int]footprintsCacheEntry),
+		authFailures: authFailures{entries: make(map[string]authFailure)},
+	}
+	server.routes()
+	return server
+}
+
+func (s *Server) Handler() http.Handler {
+	return s.recoverer(s.logRequests(s.securityHeaders(s.requireSession(s.mux))))
+}
+
+func (s *Server) routes() {
+	s.mux.HandleFunc("GET /api/health", s.handleHealth)
+	s.mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	s.mux.HandleFunc("GET /api/auth/session", s.handleSession)
+
+	s.mux.HandleFunc("GET /api/vehicles", s.handleVehicles)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/status", s.handleVehicleStatus)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/drives", s.handleVehicleDrives)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/stats", s.handleVehicleStats)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/calendar", s.handleVehicleCalendar)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/tracks", s.handleVehicleTracks)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/footprints", s.handleVehicleFootprints)
+	s.mux.HandleFunc("GET /api/drives/{id}", s.handleDrive)
+	s.mux.HandleFunc("GET /api/geocode/reverse", s.handleReverseGeocode)
+	s.mux.HandleFunc("GET /api/geocode/district", s.handleDistrict)
+
+	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "接口不存在")
+	})
+	s.mux.HandleFunc("/", s.handleStatic)
+}
+
+func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	clean := path.Clean("/" + r.URL.Path)
+	file := filepath.Join(s.cfg.WebDist, filepath.FromSlash(strings.TrimPrefix(clean, "/")))
+	if info, err := os.Stat(file); err == nil && !info.IsDir() {
+		if strings.HasSuffix(clean, ".webmanifest") {
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
+		if strings.HasPrefix(clean, "/assets/") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		http.ServeFile(w, r, file)
+		return
+	}
+
+	indexFile := filepath.Join(s.cfg.WebDist, "index.html")
+	if _, err := os.Stat(indexFile); err != nil {
+		http.Error(w, "frontend not built", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFile(w, r, indexFile)
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		writer := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(writer, r)
+		s.log.Info("http request",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", writer.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.log.Error("panic recovered", "panic", recovered, "stack", string(debug.Stack()))
+				if strings.HasPrefix(r.URL.Path, "/api/") {
+					writeError(w, http.StatusInternalServerError, "服务内部错误")
+				} else {
+					http.Error(w, "internal server error", http.StatusInternalServerError)
+				}
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
