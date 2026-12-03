@@ -32,9 +32,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
 
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith('/api/auth/')) {
-      window.dispatchEvent(new CustomEvent('xtesla:unauthorized'))
-    }
     let message = `请求失败（${response.status}）`
     try {
       const body = (await response.json()) as { error?: string }
@@ -51,12 +48,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  authSession: () =>
-    request<{ authenticated: boolean }>('/api/auth/session'),
-  authLogout: () =>
-    request<{ authenticated: boolean }>('/api/auth/logout', {
-      method: 'POST',
-    }),
   vehicles: () => request<Vehicle[]>('/api/vehicles'),
   status: (vehicleID: number) => request<VehicleStatus>(`/api/vehicles/${vehicleID}/status`),
   drives: (

@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { checkSession } from './auth'
 import OverviewView from './views/OverviewView.vue'
 
 const router = createRouter({
@@ -7,9 +6,7 @@ const router = createRouter({
   routes: [
     {
       path: '/login',
-      name: 'login',
-      component: () => import('./views/LoginView.vue'),
-      meta: { public: true },
+      redirect: '/',
     },
     {
       path: '/',
@@ -38,20 +35,6 @@ const router = createRouter({
     },
   ],
   scrollBehavior: () => ({ top: 0 }),
-})
-
-router.beforeEach(async (to) => {
-  const authenticated = await checkSession()
-  if (to.meta.public) {
-    return to.name === 'login' && authenticated ? { name: 'overview' } : true
-  }
-  if (!authenticated) {
-    return {
-      name: 'login',
-      query: { redirect: to.fullPath },
-    }
-  }
-  return true
 })
 
 export default router

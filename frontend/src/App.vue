@@ -1,22 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { logout } from './auth'
+import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useTopbarRefresh } from './refresh'
 
 const route = useRoute()
-const router = useRouter()
 const { refreshBusy, refreshPage } = useTopbarRefresh()
 
-const isLogin = computed(() => route.name === 'login')
 const isDrives = computed(() => route.path.startsWith('/drives'))
 const isStats = computed(() => route.path === '/stats')
 const isFootprints = computed(() => route.path === '/footprints')
-
-async function handleLogout() {
-  await logout()
-  await router.replace({ name: 'login' })
-}
 </script>
 
 <template>
@@ -26,7 +18,7 @@ async function handleLogout() {
         <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true" />
         <span>xtesla</span>
       </div>
-      <div v-if="!isLogin" class="topbar-actions">
+      <div class="topbar-actions">
         <button
           class="topbar-refresh"
           :class="{ spinning: refreshBusy }"
@@ -41,18 +33,6 @@ async function handleLogout() {
             <path d="M20 4v7h-7" />
           </svg>
         </button>
-        <button
-          class="topbar-refresh"
-          type="button"
-          aria-label="退出登录"
-          title="退出登录"
-          @click="handleLogout"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
-            <path d="M10 8l-4 4 4 4M6 12h9" />
-          </svg>
-        </button>
       </div>
     </header>
 
@@ -61,13 +41,12 @@ async function handleLogout() {
       :class="{
         'stats-page': isStats,
         'footprints-page': isFootprints,
-        'login-page': isLogin,
       }"
     >
       <RouterView />
     </main>
 
-    <nav v-if="!isLogin" class="tabbar" aria-label="主导航">
+    <nav class="tabbar" aria-label="主导航">
       <RouterLink
         to="/"
         class="tab"

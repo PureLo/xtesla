@@ -1,6 +1,6 @@
 # xtesla
 
-TeslaMate 移动端只读看板骨架。数据直接来自 TeslaMate 使用的 PostgreSQL，不经过 Grafana，也不会修改 TeslaMate 本体。页面使用密码登录，可通过 localhost、局域网 IP 或反向代理域名访问。
+TeslaMate 移动端只读看板骨架。数据直接来自 TeslaMate 使用的 PostgreSQL，不经过 Grafana，也不会修改 TeslaMate 本体。页面无需登录，仅允许通过 localhost 或 Tailscale 网络访问。
 
 ## 技术栈
 
@@ -13,8 +13,7 @@ TeslaMate 移动端只读看板骨架。数据直接来自 TeslaMate 使用的 P
 
 ## 功能
 
-- 密码登录，HttpOnly 签名 Cookie 保持登录 30 天；表单字段兼容浏览器密码管理器
-- 不再限制访问 Host，可通过局域网 IP、localhost 或反向代理域名访问
+- 访问限制：仅允许 localhost、Tailscale MagicDNS（`*.ts.net`）和 Tailscale IP 地址
 - 车辆当前状态：电量、续航、总里程、温度、胎压、位置
 - 车辆在线 / 休眠 / 离线 / 行驶 / 充电状态
 - 行程记录默认展示当天，并支持当天、7天、本月和自定义日期区间筛选，单次最多显示20条
@@ -64,12 +63,9 @@ cp .env.example .env
 WEB_PORT=8088
 DATABASE_USER=teslamate_ro
 DATABASE_PASS=只读账号密码
-WEB_PASSWORD=登录密码
-SESSION_SECRET=至少32位随机字符串
-COOKIE_SECURE=false
 ```
 
-`WEB_PASSWORD` 是页面登录密码。`SESSION_SECRET` 用于签名登录 Cookie，必须至少 32 个字符，且不要与数据库密码或登录密码相同。`COOKIE_SECURE` 在 HTTPS 部署时设为 `true`；通过局域网 HTTP 访问时可以保持 `false`，因为 Secure 标记只在 HTTPS 请求上生效。
+应用无需登录密码或 Cookie 签名密钥，配置只包含只读数据库凭据和可选的地图 Key。
 
 ### 2. 创建只读数据库账号
 
@@ -121,17 +117,17 @@ docker compose -f docker-compose.mobile-web.yml up -d --build
 ```text
 http://localhost:8088
 http://127.0.0.1:8088
-http://<宿主机局域网IP>:8088
-https://tesla.example.com
+http://<tailscale-ip>:8088
+https://<hostname>.<tailnet>.ts.net
 ```
 
-`tesla.example.com` 需要通过 Tailscale Serve（或等效的本机反向代理）转发到 `http://localhost:8088`。例如：
+直接使用宿主机局域网 IP 访问会返回 `403 Forbidden`。Tailscale HTTP 与 MagicDNS 域名可直接访问；使用 Tailscale Serve 时，由 Tailscale 终止 HTTPS 并转发到 `http://localhost:8088`：
 
 ```bash
 tailscale serve --bg http://localhost:8088
 ```
 
-具体参数以本机 Tailscale 版本为准。手机需加入同一 Tailnet，之后可直接打开 `https://tesla.example.com`（替换为你的实际域名）。局域网访问需要宿主机防火墙放行 `WEB_PORT`；若页面打不开，先检查 `docker compose ... ps` 中容器是否健康。
+具体参数以本机 Tailscale 版本为准。手机需加入同一 Tailnet，之后可打开 `https://<hostname>.<tailnet>.ts.net`（替换为你的实际 Tailscale 域名）。若页面打不开，先检查 `docker compose ... ps` 中容器是否健康。
 
 ## 本地开发
 
@@ -218,10 +214,6 @@ make up
 
 ```text
 GET  /api/health
-POST /api/auth/login
-POST /api/auth/logout
-GET  /api/auth/session
-
 GET  /api/vehicles
 GET  /api/vehicles/{id}/status
 GET  /api/vehicles/{id}/drives?limit=20&offset=0
@@ -234,7 +226,7 @@ GET  /api/geocode/reverse?lat=30.5045&lng=104.0871
 GET  /api/geocode/district?name=成都市
 ```
 
-除 `/api/health` 和 `/api/auth/*` 外，所有接口都需要有效登录 Cookie。
+所有接口均无需登录。
 
 ## 数据说明
 
@@ -259,11 +251,10 @@ GET  /api/geocode/district?name=成都市
 
 ## 安全边界
 
-- 应用不再校验访问 Host；暴露到公网前必须依赖密码登录和网络层访问控制。
-- 登录密码只保存在服务端环境变量中，前端不保存密码；会话使用 HttpOnly、SameSite=Lax 的 HMAC 签名 Cookie。
-- 连续 5 次密码错误后，同一来源 IP 会被限制 10 分钟。
-- 不要把端口直接暴露到公网。需要远程访问时应只通过 Tailscale 等受控网络。
+- 应用没有内置登录鉴权，任何能访问端口的人都可以读取车辆数据。
+- 应用会拒绝 Host 不是 localhost、`*.ts.net` 或 Tailscale IP 的请求；该过滤不能替代防火墙或 Tailscale ACL。
+- 不要直接把端口暴露到公网；远程访问应通过 Tailscale 等受控网络。
 - 数据库只暴露给 Docker 内部网络，`5432` 不映射到宿主机。
 - 前端不包含数据库凭据，所有查询由 Go 后端完成。
 - 默认运行镜像基于 `docker.1ms.run/library/alpine:latest`，不包含 Go 工具链和 Node.js，只包含静态二进制、前端文件、CA 证书和时区文件。
-- 要启用真正的离线 PWA，需要 HTTPS；局域网 HTTP 阶段只提供响应式网页和主屏幕快捷方式。
+- 要启用真正的离线 PWA，需要 HTTPS；未配置可信 HTTPS 时只提供响应式网页和主屏幕快捷方式。

@@ -10,18 +10,15 @@ import (
 )
 
 type Config struct {
-	ListenAddr    string
-	DatabaseHost  string
-	DatabasePort  string
-	DatabaseName  string
-	DatabaseUser  string
-	DatabasePass  string
-	WebPassword   string
-	SessionSecret string
-	CookieSecure  bool
-	WebDist       string
-	Location      *time.Location
-	AmapWebKey    string
+	ListenAddr   string
+	DatabaseHost string
+	DatabasePort string
+	DatabaseName string
+	DatabaseUser string
+	DatabasePass string
+	WebDist      string
+	Location     *time.Location
+	AmapWebKey   string
 }
 
 func Load() (Config, error) {
@@ -31,28 +28,19 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		ListenAddr:    env("LISTEN_ADDR", ":8080"),
-		DatabaseHost:  env("DATABASE_HOST", "database"),
-		DatabasePort:  env("DATABASE_PORT", "5432"),
-		DatabaseName:  env("DATABASE_NAME", "teslamate"),
-		DatabaseUser:  env("DATABASE_USER", "teslamate_ro"),
-		DatabasePass:  os.Getenv("DATABASE_PASS"),
-		WebPassword:   os.Getenv("WEB_PASSWORD"),
-		SessionSecret: os.Getenv("SESSION_SECRET"),
-		CookieSecure:  envBool("COOKIE_SECURE", false),
-		WebDist:       env("WEB_DIST", "./public"),
-		Location:      loc,
-		AmapWebKey:    env("AMAP_WEB_SERVICE_KEY", ""),
+		ListenAddr:   env("LISTEN_ADDR", ":8080"),
+		DatabaseHost: env("DATABASE_HOST", "database"),
+		DatabasePort: env("DATABASE_PORT", "5432"),
+		DatabaseName: env("DATABASE_NAME", "teslamate"),
+		DatabaseUser: env("DATABASE_USER", "teslamate_ro"),
+		DatabasePass: os.Getenv("DATABASE_PASS"),
+		WebDist:      env("WEB_DIST", "./public"),
+		Location:     loc,
+		AmapWebKey:   env("AMAP_WEB_SERVICE_KEY", ""),
 	}
 
 	if strings.TrimSpace(cfg.DatabasePass) == "" {
 		return Config{}, fmt.Errorf("DATABASE_PASS is required")
-	}
-	if strings.TrimSpace(cfg.WebPassword) == "" {
-		return Config{}, fmt.Errorf("WEB_PASSWORD is required")
-	}
-	if len(cfg.SessionSecret) < 32 {
-		return Config{}, fmt.Errorf("SESSION_SECRET must be at least 32 characters")
 	}
 
 	return cfg, nil
@@ -76,16 +64,4 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
-}
-
-func envBool(key string, fallback bool) bool {
-	value := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
-	switch value {
-	case "1", "true", "yes", "on":
-		return true
-	case "0", "false", "no", "off":
-		return false
-	default:
-		return fallback
-	}
 }

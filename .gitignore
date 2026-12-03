@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 secrets/
+certs/
+*.crt
 *.pem
 *.key
 *.p12

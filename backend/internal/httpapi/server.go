@@ -2,7 +2,9 @@ package httpapi
 
 import (
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -15,6 +17,11 @@ import (
 	"xtesla/internal/store"
 )
 
+var (
+	tailscaleIPv4 = netip.MustParsePrefix("100.64.0.0/10")
+	tailscaleIPv6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
+)
+
 type Server struct {
 	cfg          config.Config
 	store        *store.Store
@@ -22,31 +29,26 @@ type Server struct {
 	log          *slog.Logger
 	footprintsMu sync.Mutex
 	footprints   map[int]footprintsCacheEntry
-	authFailures authFailures
 }
 
 func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server {
 	server := &Server{
-		cfg:          cfg,
-		store:        dataStore,
-		mux:          http.NewServeMux(),
-		log:          logger,
-		footprints:   make(map[int]footprintsCacheEntry),
-		authFailures: authFailures{entries: make(map[string]authFailure)},
+		cfg:        cfg,
+		store:      dataStore,
+		mux:        http.NewServeMux(),
+		log:        logger,
+		footprints: make(map[int]footprintsCacheEntry),
 	}
 	server.routes()
 	return server
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.recoverer(s.logRequests(s.securityHeaders(s.requireSession(s.mux))))
+	return s.recoverer(s.logRequests(s.securityHeaders(s.requireAllowedHost(s.mux))))
 }
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/health", s.handleHealth)
-	s.mux.HandleFunc("POST /api/auth/login", s.handleLogin)
-	s.mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
-	s.mux.HandleFunc("GET /api/auth/session", s.handleSession)
 
 	s.mux.HandleFunc("GET /api/vehicles", s.handleVehicles)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/status", s.handleVehicleStatus)
@@ -102,6 +104,34 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) requireAllowedHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isAllowedRequestHost(r.Host) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		writeError(w, http.StatusForbidden, "仅允许通过 localhost 或 Tailscale 网络访问")
+	})
+}
+
+func isAllowedRequestHost(host string) bool {
+	hostname := strings.TrimSpace(host)
+	if parsedHost, _, err := net.SplitHostPort(hostname); err == nil {
+		hostname = parsedHost
+	}
+	hostname = strings.ToLower(strings.TrimSuffix(strings.Trim(hostname, "[]"), "."))
+	if hostname == "localhost" {
+		return true
+	}
+
+	address, err := netip.ParseAddr(hostname)
+	if err == nil {
+		address = address.Unmap()
+		return address.IsLoopback() || tailscaleIPv4.Contains(address) || tailscaleIPv6.Contains(address)
+	}
+	return strings.HasSuffix(hostname, ".ts.net")
 }
 
 type statusWriter struct {

@@ -2,6 +2,7 @@
 .gitignore
 .env
 .env.*
+certs
 *.log
 frontend/node_modules
 backend/xtesla
