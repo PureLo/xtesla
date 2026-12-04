@@ -1,13 +1,15 @@
 # xtesla
 
-TeslaMate 移动端只读看板。数据直接来自 TeslaMate 使用的 PostgreSQL，不经过 Grafana，也不会修改 TeslaMate 本体。页面无需登录，仅允许通过 localhost 或 Tailscale 网络访问。
+English | [简体中文](README.zh-CN.md)
 
-## 部署架构
+A read-only mobile dashboard for TeslaMate. Data is read directly from the PostgreSQL database used by TeslaMate, never through Grafana, and xtesla does not modify TeslaMate itself. The app has no login page and only accepts requests from localhost or Tailscale hosts.
 
-从零部署时包含两套 Compose 栈，共享同一个 PostgreSQL 和 Docker 网络：
+## Architecture
+
+A from-scratch deployment uses two Compose stacks that share the same PostgreSQL instance and Docker network:
 
 ```text
-Tesla 车辆
+Tesla vehicle
     │
     ▼
 TeslaMate ──────► PostgreSQL ◄────── xtesla
@@ -15,82 +17,84 @@ TeslaMate ──────► PostgreSQL ◄────── xtesla
     ├──► Grafana      │
     └──► Mosquitto    │
                       │
-           只读账号 teslamate_ro
+           read-only role teslamate_ro
 ```
 
-默认端口：
+Default ports:
 
-| 服务 | 默认地址 | 说明 |
+| Service | Default address | Purpose |
 | --- | --- | --- |
-| TeslaMate | `http://localhost:4000` | 初始化令牌和查看原始行程 |
-| Grafana | `http://localhost:3000` | TeslaMate 仪表盘 |
-| xtesla | `http://localhost:8088` | 手机端只读看板 |
-| PostgreSQL | 不映射到宿主机 | 仅容器网络内访问 |
+| TeslaMate | `http://localhost:4000` | Token setup and TeslaMate web interface |
+| Grafana | `http://localhost:3000` | TeslaMate dashboards |
+| xtesla | `http://localhost:8088` | Read-only mobile dashboard |
+| PostgreSQL | Not published | Available only on the container network |
 
-TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP 和公网域名的 Host，只允许 localhost、`*.ts.net` 和 Tailscale IP。
+TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and public-domain `Host` headers, allowing only localhost, `*.ts.net`, and Tailscale IP addresses.
 
-## 技术栈
+## Tech stack
 
-- 后端：Go 1.25+、`net/http`、`pgx`
-- 前端：Vue 3、Vite、TypeScript、ECharts、Leaflet
-- 部署：Docker Compose；xtesla 支持完整 Docker 构建或宿主机预编译
-- 默认端口：`8088`
+- Backend: Go 1.25+, `net/http`, `pgx`
+- Frontend: Vue 3, Vite, TypeScript, ECharts, Leaflet
+- Deployment: Docker Compose; xtesla can be built entirely in Docker or prebuilt on the host
+- Default port: `8088`
 
-## 功能
+## Features
 
-- 访问限制：仅允许 localhost、Tailscale MagicDNS（`*.ts.net`）和 Tailscale IP 地址
-- 车辆当前状态：电量、续航、总里程、温度、胎压、位置
-- 车辆在线 / 休眠 / 离线 / 行驶 / 充电状态
-- 行程记录默认展示当天，并支持当天、7天、本月和自定义日期区间筛选，单次最多显示20条
-- 行程列表按展示层合并短行程：相邻间隔不超过 10 分钟，且任一段距离小于 0.5km 或时长小于 3 分钟；原始行程入口保留
-- 行程页固定展示地图，绘制当天、7天、本月或自定义日期区间筛选范围内的全部轨迹
-- 最近行程直接跳转详情，起终点地址直接标注
-- 行程详情：地图轨迹、速度与电量曲线
-- 城市足迹地图：手机端单屏展示，用绿色图层蒙版覆盖到访城市行政区域，并标记城市与到访天数
-- 当前位置使用箭头标记，并按行驶方向自动旋转
-- 顶部刷新按钮会清除浏览器页面缓存（城市边界缓存除外）并整页重载
-- 驾驶日历：年度、月度、每日汇总在一屏展示，标记行驶、充电、驻车对应的续航增减里程；选中日期后底部展示当天行程
-- 手机端优先布局，支持添加到主屏幕
+- Access control: only localhost, Tailscale MagicDNS (`*.ts.net`), and Tailscale IP addresses
+- Vehicle status: battery, range, odometer, temperatures, tire pressure, and location
+- Online / asleep / offline / driving / charging state
+- Drives default to today with filters for today, the last 7 days, the current month, or a custom date range; up to 20 drives are shown at a time
+- Short adjacent drives are merged in the list UI when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes; original drive entries remain available
+- A persistent map on the Drives page draws all tracks in the selected range
+- Recent drives open directly in the detail view with start and destination addresses
+- Drive detail: route map, speed, and battery curves
+- City footprint map: a single-screen mobile view with a green mask over visited city boundaries, visit counts, and visit days
+- Current position is shown as an arrow marker that rotates with the heading
+- The refresh button in the title bar clears browser page caches (except city-boundary caches) and reloads the page
+- Driving calendar: yearly, monthly, and daily summaries on one screen, with range gained or lost while driving, charging, and parking; selecting a date shows that day's drives below
+- Mobile-first layout with add-to-home-screen support
 
-## 目录
+## Project layout
 
 ```text
 .
 ├── backend/                            Go API
-├── frontend/                           Vue 移动端
-├── db/readonly.sql                     只读数据库角色初始化
-├── Dockerfile                          全量多阶段构建
-├── Dockerfile.runtime                  预编译产物运行镜像
+├── frontend/                           Vue mobile frontend
+├── db/readonly.sql                     Read-only database role bootstrap
+├── Dockerfile                          Full multi-stage build
+├── Dockerfile.runtime                  Runtime image for host-built artifacts
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT
-├── docker-compose.mobile-web.full.yml  Docker-only 构建并启动 xtesla
-├── docker-compose.mobile-web.yml       使用宿主机预编译产物启动 xtesla
-├── import/                             TeslaMate 手动导入目录，已被 Git 忽略
-├── .env.example                        两套栈共用的环境变量示例
+├── docker-compose.mobile-web.full.yml  Build and run xtesla entirely in Docker
+├── docker-compose.mobile-web.yml       Run xtesla from host-built artifacts
+├── import/                             TeslaMate manual imports; ignored by Git
+├── README.md                           English documentation
+├── README.zh-CN.md                     Simplified Chinese documentation
+├── .env.example                        Shared environment template for both stacks
 └── Makefile
 ```
 
-三份 Compose 文件的作用：
+The three Compose files serve different purposes:
 
-- `docker-compose.teslamate.yml`：创建 TeslaMate、PostgreSQL、Grafana 和 Mosquitto，并创建 `teslamate_default` 网络。
-- `docker-compose.mobile-web.full.yml`：只依赖 Docker，在镜像内完成前端和 Go 构建，适合首次部署。
-- `docker-compose.mobile-web.yml`：使用宿主机预编译的 `frontend/dist` 和 `build/xtesla`，构建速度更快，适合本地开发。
+- `docker-compose.teslamate.yml` creates TeslaMate, PostgreSQL, Grafana, Mosquitto, and the `teslamate_default` network.
+- `docker-compose.mobile-web.full.yml` only needs Docker and builds both the frontend and Go backend inside the image. This is recommended for a first deployment.
+- `docker-compose.mobile-web.yml` uses the host-built `frontend/dist` and `build/xtesla` artifacts, which makes rebuilds faster during local development.
 
-两个 xtesla Compose 文件是互斥方案，不要同时启动。
+The two xtesla Compose files are alternative deployment modes. Do not run both at the same time.
 
-## 快速开始：从零部署 TeslaMate + xtesla
+## Quick start: deploy TeslaMate and xtesla from scratch
 
-以下步骤适用于一台全新的 64 位 Linux 主机。已有 TeslaMate 的机器请直接看「已有 TeslaMate 的部署方式」。
+These steps target a fresh 64-bit Linux host. If TeslaMate is already running, skip to [Using an existing TeslaMate installation](#using-an-existing-teslamate-installation).
 
-### 1. 前置条件
+### 1. Prerequisites
 
-- Docker Engine 和 Docker Compose v2
-- 至少 2 GB 内存，建议 10 GB 以上可用磁盘
-- 可以拉取 Docker Hub 镜像，并有外网访问 `tesla.com`
-- `git`、`openssl`
-- 可选：Node.js 18+、Go 1.25+，仅在使用宿主机预编译方式时需要
-- 手机访问：安装 [Tailscale](https://tailscale.com/download)，并让手机与宿主机加入同一个 Tailnet；需要启用 MagicDNS 才能使用 `*.ts.net` 域名
+- Docker Engine and Docker Compose v2
+- At least 2 GB of RAM and 10 GB of free disk space
+- Access to Docker Hub and outbound access to `tesla.com`
+- `git` and `openssl`
+- Optional: Node.js 18+ and Go 1.25+, only required for the host-prebuild workflow
+- For phone access: install [Tailscale](https://tailscale.com/download) and join the phone and host to the same tailnet. MagicDNS must be enabled to use a `*.ts.net` hostname.
 
-检查版本：
+Check the installed versions:
 
 ```bash
 docker version
@@ -98,7 +102,7 @@ docker compose version
 openssl version
 ```
 
-### 2. 获取项目并创建配置
+### 2. Clone the project and create configuration
 
 ```bash
 git clone https://github.com/PureLo/xtesla.git
@@ -108,16 +112,16 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-生成几个互不相同的随机密码和加密密钥：
+Generate distinct random passwords and an encryption key:
 
 ```bash
 openssl rand -hex 32   # TeslaMate ENCRYPTION_KEY
-openssl rand -hex 24   # PostgreSQL 管理员密码
-openssl rand -hex 24   # 只读账号密码
-openssl rand -hex 24   # Grafana 管理员密码
+openssl rand -hex 24   # PostgreSQL administrator password
+openssl rand -hex 24   # read-only database password
+openssl rand -hex 24   # Grafana administrator password
 ```
 
-编辑 `.env`，至少替换下面所有占位值：
+Edit `.env` and replace at least every placeholder below:
 
 ```dotenv
 TESLAMATE_BIND_ADDR=127.0.0.1
@@ -126,9 +130,9 @@ GRAFANA_PORT=3000
 TESLAMATE_TZ=Asia/Shanghai
 TESLAMATE_DB_USER=teslamate
 TESLAMATE_DB_NAME=teslamate
-TESLAMATE_DB_PASS=<PostgreSQL 管理员密码>
-TESLAMATE_ENCRYPTION_KEY=<openssl rand -hex 32 的输出>
-TESLAMATE_GRAFANA_PASSWORD=<Grafana 管理员密码>
+TESLAMATE_DB_PASS=<PostgreSQL administrator password>
+TESLAMATE_ENCRYPTION_KEY=<output of openssl rand -hex 32>
+TESLAMATE_GRAFANA_PASSWORD=<Grafana administrator password>
 
 WEB_PORT=8088
 APP_TIMEZONE=Asia/Shanghai
@@ -136,19 +140,19 @@ DATABASE_HOST=database
 DATABASE_PORT=5432
 DATABASE_NAME=teslamate
 DATABASE_USER=teslamate_ro
-DATABASE_PASS=<只读账号密码>
+DATABASE_PASS=<read-only database password>
 ```
 
-注意：
+Notes:
 
-- `TESLAMATE_DB_PASS` 是 TeslaMate 使用的数据库管理员密码。
-- `DATABASE_PASS` 是 xtesla 使用的只读账号密码，两者应不同。
-- `TESLAMATE_ENCRYPTION_KEY` 用于加密 Tesla API Token。首次启动后不要更换，否则已有 Token 无法解密。
-- `TESLAMATE_TZ` 控制 TeslaMate 容器时区，`APP_TIMEZONE` 控制 xtesla 的统计日期边界；两者通常都设为 `Asia/Shanghai`。
-- `.env` 已被 `.gitignore` 忽略，不要提交到仓库。
-- 密码建议使用十六进制或字母数字组合；如果使用单引号、`$` 等特殊字符，需要额外注意 shell 转义。
+- `TESLAMATE_DB_PASS` is the administrator password used by TeslaMate.
+- `DATABASE_PASS` is the read-only password used by xtesla. Use a different value.
+- `TESLAMATE_ENCRYPTION_KEY` encrypts Tesla API tokens. Do not change it after the first start, or existing tokens cannot be decrypted.
+- `TESLAMATE_TZ` controls the TeslaMate container timezone. `APP_TIMEZONE` controls xtesla's calendar boundaries. Set both to `Asia/Shanghai` unless you intentionally need another timezone.
+- `.env` is ignored by `.gitignore`. Never commit it.
+- Hex or alphanumeric passwords are recommended. If you use single quotes, `$`, or other shell metacharacters, review the shell and Compose escaping rules first.
 
-### 3. 启动 TeslaMate
+### 3. Start TeslaMate
 
 ```bash
 docker compose -f docker-compose.teslamate.yml up -d
@@ -156,43 +160,43 @@ docker compose -f docker-compose.teslamate.yml ps
 docker compose -f docker-compose.teslamate.yml logs -f --tail=100 teslamate
 ```
 
-本 Compose 默认使用 `postgres:18-trixie`，与当前部署结构保持一致，并挂载项目下的 `./import` 目录。等待 `teslamate-database-1` 变为 healthy、TeslaMate 完成数据库迁移后，访问：
+This Compose file uses `postgres:18-trixie` to match the current deployment structure and mounts the project-local `./import` directory. Wait until `teslamate-database-1` is healthy and TeslaMate has completed its database migrations, then open:
 
 ```text
 http://localhost:4000
 http://localhost:3000
 ```
 
-如果主机是远程服务器，可以在本地电脑建立 SSH 隧道后再打开页面：
+On a remote server, create SSH tunnels from your local machine:
 
 ```bash
 ssh -L 4000:127.0.0.1:4000 -L 3000:127.0.0.1:3000 user@your-server
 ```
 
-TeslaMate 默认不会自动生成 Tesla Token，需要先使用官方推荐工具生成：
+TeslaMate does not generate the initial Tesla tokens for you. Use one of the recommended tools:
 
-- [Tesla Auth（macOS/Linux/Windows）](https://github.com/adriankumpf/tesla_auth/releases/latest)
-- [Auth app for Tesla（iOS/macOS）](https://apps.apple.com/us/app/auth-app-for-tesla/id1552058613)
-- [TeslaMate 官方 Token 文档](https://docs.teslamate.org/docs/installation/tokens)
+- [Tesla Auth (macOS/Linux/Windows)](https://github.com/adriankumpf/tesla_auth/releases/latest)
+- [Auth app for Tesla (iOS/macOS)](https://apps.apple.com/us/app/auth-app-for-tesla/id1552058613)
+- [TeslaMate token documentation](https://docs.teslamate.org/docs/installation/tokens)
 
-打开 `http://localhost:4000`，在登录页填入 access token 和 refresh token。随后：
+Open `http://localhost:4000` and enter the access token and refresh token on the sign-in page. Then:
 
-1. 打开 `http://localhost:3000`，使用账号 `admin` 和 `.env` 中的 `TESLAMATE_GRAFANA_PASSWORD` 登录。
-2. 在 TeslaMate 的「Settings → URLs」中设置 Web App 和 Dashboards 地址。
-3. 如果只在本机使用，可分别填写 `http://localhost:4000` 和 `http://localhost:3000`。
+1. Open `http://localhost:3000` and sign in as `admin` with `TESLAMATE_GRAFANA_PASSWORD` from `.env`.
+2. In TeslaMate, open **Settings → URLs** and configure the Web App and Dashboards URLs.
+3. For local-only access, use `http://localhost:4000` and `http://localhost:3000`.
 
-### 4. 创建 xtesla 只读数据库账号
+### 4. Create the xtesla read-only database role
 
-等 TeslaMate 完成初始化、数据库表已经创建后执行：
+Run this after TeslaMate has initialized its database tables:
 
 ```bash
 docker compose -f docker-compose.teslamate.yml exec -T database \
   psql -U teslamate -d teslamate \
-  -v ro_password='<与 DATABASE_PASS 相同的只读密码>' \
+  -v ro_password='<same read-only password as DATABASE_PASS>' \
   < db/readonly.sql
 ```
 
-脚本会创建 `teslamate_ro`，授予以下表的 `SELECT` 权限，不会授予写权限：
+The script creates `teslamate_ro` and grants `SELECT` on the following tables without granting write access:
 
 - `cars`
 - `car_settings`
@@ -204,17 +208,17 @@ docker compose -f docker-compose.teslamate.yml exec -T database \
 - `addresses`
 - `geofences`
 
-如果修改了 `TESLAMATE_DB_USER` 或 `TESLAMATE_DB_NAME`，需要同步调整上面的 `psql -U` 和 `-d` 参数，以及 `db/readonly.sql` 中固定的数据库名。
+If you changed `TESLAMATE_DB_USER` or `TESLAMATE_DB_NAME`, update the `psql -U` and `-d` arguments above, as well as the fixed database name in `db/readonly.sql`.
 
-如果脚本提示表不存在，说明 TeslaMate 还没有完成初始化。等待 TeslaMate 页面可以正常打开后重新执行。
+If the script reports missing tables, TeslaMate has not finished initializing. Wait until its web interface is available and run the script again.
 
-### 5. 启动 xtesla
+### 5. Start xtesla
 
-二选一。
+Choose one of the following deployment modes.
 
-#### 方式 A：完全使用 Docker 构建（推荐首次部署）
+#### Option A: build everything in Docker (recommended for first deployment)
 
-宿主机不需要安装 Go 和 Node.js：
+The host does not need Go or Node.js:
 
 ```bash
 docker compose -f docker-compose.mobile-web.full.yml up -d --build
@@ -222,7 +226,7 @@ docker compose -f docker-compose.mobile-web.full.yml ps
 docker compose -f docker-compose.mobile-web.full.yml logs -f --tail=100
 ```
 
-首次构建需要拉取 `golang:alpine` 并安装 Node.js，耗时较长。如果 Docker Hub 或 npm / Go 依赖下载超时，可在 `.env` 中取消对应注释：
+The first build pulls `golang:alpine`, installs Node.js, and may take several minutes. If Docker Hub, npm, or Go dependency downloads time out, uncomment the relevant values in `.env`:
 
 ```dotenv
 GO_IMAGE=docker.1ms.run/library/golang:alpine
@@ -230,21 +234,21 @@ NPM_REGISTRY=https://registry.npmmirror.com
 GOPROXY=https://goproxy.cn,direct
 ```
 
-然后重新执行构建命令。这三个参数只影响 Docker 构建，不会进入最终的 xtesla 运行镜像。
+Rebuild after changing them. These three settings only affect the Docker build and are not present in the final xtesla runtime image.
 
-#### 方式 B：宿主机预编译（适合反复开发）
+#### Option B: prebuild on the host (recommended for repeated development)
 
-需要 Node.js 18+ 和 Go 1.25+：
+Requires Node.js 18+ and Go 1.25+:
 
 ```bash
 make up
 ```
 
-`make up` 会先执行前端构建和 Go 编译，再使用 `Dockerfile.runtime` 打包 Alpine 运行镜像。
+`make up` builds the frontend and Go binary on the host, then packages them into the Alpine runtime image defined by `Dockerfile.runtime`.
 
-### 6. 访问 xtesla
+### 6. Open xtesla
 
-允许的访问地址：
+Allowed addresses:
 
 ```text
 http://localhost:8088
@@ -253,75 +257,75 @@ http://<tailscale-ip>:8088
 https://<hostname>.<tailnet>.ts.net
 ```
 
-直接使用宿主机局域网 IP 访问会返回 `403 Forbidden`。Tailscale Serve 会将 HTTPS 请求转发到本机 HTTP 端口：
+Direct access through the host's LAN IP returns `403 Forbidden`. Tailscale Serve terminates HTTPS and proxies requests to the local HTTP port:
 
 ```bash
 tailscale serve --bg http://localhost:8088
 ```
 
-手机加入同一个 Tailnet 后，可打开：
+After the phone joins the same tailnet, open:
 
 ```text
 https://<hostname>.<tailnet>.ts.net
 ```
 
-具体参数以本机 Tailscale 版本为准。若页面打不开，先检查：
+The exact Tailscale syntax depends on the installed version. If the page does not load, check:
 
 ```bash
 docker compose -f docker-compose.mobile-web.full.yml ps
 curl http://localhost:8088/api/health
 ```
 
-### 7. 可选：配置高德地图
+### 7. Optional: configure AMap
 
-在 `.env` 中填写：
+Add the following values to `.env`:
 
 ```dotenv
-VITE_AMAP_KEY=<Web 端 JS API Key>
-VITE_AMAP_SECURITY_CODE=<Web 端安全密钥>
-AMAP_WEB_SERVICE_KEY=<Web 服务 Key>
+VITE_AMAP_KEY=<Web JS API key>
+VITE_AMAP_SECURITY_CODE=<Web JS API security code>
+AMAP_WEB_SERVICE_KEY=<Web Service API key>
 ```
 
-修改高德 Key 后必须重新构建前端：
+The frontend must be rebuilt after changing an AMap key:
 
 ```bash
-# Docker-only 方式
+# Docker-only deployment
 docker compose -f docker-compose.mobile-web.full.yml up -d --build
 
-# 宿主机预编译方式
+# Host-prebuild deployment
 make up
 ```
 
-详细申请步骤见「配置高德地图」。
+See [Configuring AMap](#configuring-amap) for the full setup.
 
-## 已有 TeslaMate 的部署方式
+## Using an existing TeslaMate installation
 
-如果机器上已经有 TeslaMate：
+If TeslaMate is already running:
 
-1. 不要再次启动 `docker-compose.teslamate.yml`，避免端口和数据库冲突。
-2. 确认网络名是 `teslamate_default`：
+1. Do not start `docker-compose.teslamate.yml`, which would cause port and database conflicts.
+2. Confirm that the Docker network is named `teslamate_default`:
 
    ```bash
    docker network ls | grep teslamate_default
    ```
 
-3. 在 `.env` 中填写现有数据库连接信息和新的只读账号密码。
-4. 在现有数据库容器中执行只读账号脚本：
+3. Configure the existing database connection and a new read-only password in `.env`.
+4. Run the read-only role setup against the existing database container:
 
    ```bash
    docker exec -i teslamate-database-1 \
      psql -U teslamate -d teslamate \
-     -v ro_password='<与 DATABASE_PASS 相同的只读密码>' \
+     -v ro_password='<same read-only password as DATABASE_PASS>' \
      < db/readonly.sql
    ```
 
-5. 使用 `make up` 或 `docker compose -f docker-compose.mobile-web.full.yml up -d --build` 启动 xtesla。
+5. Start xtesla with `make up` or `docker compose -f docker-compose.mobile-web.full.yml up -d --build`.
 
-如果现有 TeslaMate 的 Compose 项目名不是 `teslamate`，网络名也会不同。需要同步修改两个 xtesla Compose 文件末尾的 `external: true` 网络名。
+If the existing TeslaMate Compose project has a different name, its network name will differ too. Update the `external: true` network name at the end of both xtesla Compose files.
 
-## 常用运维
+## Operations
 
-查看状态和日志：
+Check status and logs:
 
 ```bash
 docker compose -f docker-compose.teslamate.yml ps
@@ -330,46 +334,46 @@ docker compose -f docker-compose.teslamate.yml logs -f --tail=100
 docker compose -f docker-compose.mobile-web.full.yml logs -f --tail=100
 ```
 
-更新 TeslaMate 前先阅读官方升级说明：
+Read the official upgrade notes before updating TeslaMate:
 
 ```bash
 docker compose -f docker-compose.teslamate.yml pull
 docker compose -f docker-compose.teslamate.yml up -d
 ```
 
-更新 xtesla：
+Update xtesla:
 
 ```bash
 git pull
 
-# Docker-only 方式
+# Docker-only deployment
 docker compose -f docker-compose.mobile-web.full.yml up -d --build
 
-# 宿主机预编译方式
+# Host-prebuild deployment
 make up
 ```
 
-停止服务：
+Stop the services:
 
 ```bash
 docker compose -f docker-compose.mobile-web.full.yml down
 docker compose -f docker-compose.teslamate.yml down
 ```
 
-`down` 不会删除数据库卷。不要随意执行 `docker compose down -v`，否则会删除 PostgreSQL、Grafana 和 TeslaMate 的持久化数据。
+`down` does not remove database volumes. Do not run `docker compose down -v` casually: it removes persistent PostgreSQL, Grafana, and TeslaMate data.
 
-## 常见问题
+## Troubleshooting
 
-- 页面返回 `403 Forbidden`：不要使用宿主机局域网 IP；改用 `localhost`、Tailscale IP 或 `*.ts.net` 域名。
-- 启动时报 `DATABASE_PASS is required`：`.env` 不存在，或 `DATABASE_PASS` 为空。xtesla 只读取 `.env` 中的白名单变量，不会继承 TeslaMate 管理员密码。
-- xtesla 健康检查失败：确认 `teslamate_default` 网络存在、数据库容器健康，并且 `db/readonly.sql` 已执行。
-- 端口被占用：修改 `.env` 中的 `TESLAMATE_PORT`、`GRAFANA_PORT` 或 `WEB_PORT` 后重新启动。
-- Docker 构建下载依赖超时：在 `.env` 中启用 `GO_IMAGE`、`NPM_REGISTRY` 和 `GOPROXY` 镜像配置。
-- 高德地图未显示：确认创建的是「Web 端（JS API）」Key，填写了安全密钥，并把域名加入白名单；修改后需要重新构建前端。
+- `403 Forbidden`: do not use the host's LAN IP. Use `localhost`, a Tailscale IP, or a `*.ts.net` hostname.
+- `DATABASE_PASS is required`: `.env` is missing or `DATABASE_PASS` is empty. xtesla receives only explicitly selected environment variables and does not inherit the TeslaMate administrator password.
+- xtesla fails its health check: confirm that the `teslamate_default` network exists, the database container is healthy, and `db/readonly.sql` has been executed.
+- Port conflict: change `TESLAMATE_PORT`, `GRAFANA_PORT`, or `WEB_PORT` in `.env`, then restart the affected stack.
+- Docker dependency download timeout: enable the `GO_IMAGE`, `NPM_REGISTRY`, and `GOPROXY` mirror settings in `.env`.
+- AMap is not displayed: confirm that the key is a **Web JS API** key, the security code is present, and the hostname is allowed by the key's domain restrictions. Rebuild the frontend after changing the key.
 
-## 本地开发
+## Local development
 
-前端：
+Frontend:
 
 ```bash
 cd frontend
@@ -377,25 +381,25 @@ npm install
 npm run dev
 ```
 
-Vite 默认在 `5173` 启动，并将 `/api` 代理到 `http://localhost:8080`。
+Vite listens on `5173` by default and proxies `/api` to `http://localhost:8080`.
 
-后端：
+Backend:
 
 ```bash
 cd backend
-DATABASE_HOST=<数据库可达地址> \
+DATABASE_HOST=<reachable database host> \
 DATABASE_NAME=teslamate \
 DATABASE_USER=teslamate_ro \
-DATABASE_PASS=<只读密码> \
+DATABASE_PASS=<read-only password> \
 WEB_DIST=../frontend/dist \
 go run ./cmd/server
 ```
 
-开发时可使用 `http://localhost:5173`、`http://127.0.0.1:5173` 或 `http://localhost:8080`。
+During development, use `http://localhost:5173`, `http://127.0.0.1:5173`, or `http://localhost:8080`.
 
-由于 PostgreSQL 没有把 `5432` 映射到宿主机，本地后端开发可暂时使用数据库容器网络 IP，或先在 `teslamate_default` 网络中运行后端容器。
+PostgreSQL does not publish port `5432` to the host. For local backend development, use the database container's network IP or run the backend container on the `teslamate_default` network.
 
-## 校验
+## Validation
 
 ```bash
 make test
@@ -405,59 +409,59 @@ docker compose -f docker-compose.mobile-web.full.yml config --quiet
 docker compose -f docker-compose.mobile-web.yml config --quiet
 ```
 
-所有 Compose 命令都需要先存在 `.env`。TeslaMate Compose 要求填写 `TESLAMATE_DB_PASS`、`TESLAMATE_ENCRYPTION_KEY` 和 `TESLAMATE_GRAFANA_PASSWORD`；两个 xtesla Compose 文件要求填写 `DATABASE_PASS`。`--quiet` 只校验配置，不把包含密码的渲染结果打印到终端。
+All Compose commands require `.env`. The TeslaMate stack requires `TESLAMATE_DB_PASS`, `TESLAMATE_ENCRYPTION_KEY`, and `TESLAMATE_GRAFANA_PASSWORD`; both xtesla stacks require `DATABASE_PASS`. `--quiet` validates the configuration without printing the rendered secrets.
 
-## 配置高德地图
+## Configuring AMap
 
-1. 登录[高德开放平台控制台](https://console.amap.com/dev/key/app)。
-2. 进入「应用管理」，创建应用后点击「添加 Key」。
-3. 「服务平台」必须选择「Web 端（JS API）」。
-4. 创建成功后，复制 `Key` 和安全密钥（`securityJsCode`）。
-5. 在项目根目录 `.env` 中填写：
+1. Sign in to the [AMap Open Platform console](https://console.amap.com/dev/key/app).
+2. Open **Application Management**, create an application, and click **Add Key**.
+3. Select **Web JS API** as the platform.
+4. Copy the generated `Key` and security code (`securityJsCode`).
+5. Add them to `.env` in the project root:
 
 ```dotenv
-VITE_AMAP_KEY=你的Web端Key
-VITE_AMAP_SECURITY_CODE=你的安全密钥
+VITE_AMAP_KEY=your-web-js-api-key
+VITE_AMAP_SECURITY_CODE=your-security-code
 ```
 
-6. 重新构建并启动：
+6. Rebuild and restart:
 
 ```bash
-# Docker-only 方式
+# Docker-only deployment
 docker compose -f docker-compose.mobile-web.full.yml up -d --build
 
-# 宿主机预编译方式
+# Host-prebuild deployment
 make up
 ```
 
-高德 Key 在 Vite 构建时写入前端，不是容器运行时变量，因此修改后必须重新构建。刷新页面后，地图左上角应显示「高德地图」。
+The AMap key is compiled into the frontend by Vite; it is not a container runtime variable. You must rebuild after changing it. After refreshing the page, the map should show the AMap attribution.
 
-如果 Key 设置了域名白名单，需要加入 `localhost` 和你的 Tailscale 域名；仅本机调试也可以暂时移除白名单。出现 `INVALID_USER_DOMAIN` 时，优先检查该项。安全密钥会进入前端构建产物，不建议把当前明文注入方案直接用于公开互联网部署。
+If the key has domain restrictions, add `localhost` and your Tailscale hostname. For local-only testing, you can temporarily remove the restrictions. `INVALID_USER_DOMAIN` usually indicates a domain restriction mismatch. The security code is embedded in the static frontend bundle, so do not use the current plaintext injection approach for a public internet deployment.
 
-Docker 构建时可能提示 `VITE_AMAP_KEY` 出现在 `ARG` / `ENV` 中。这是 Vite 在构建期注入地图配置的预期行为；高德安全密钥会保留在静态前端产物里，请勿把 `.env` 或构建产物提交到公开仓库。
+Docker may warn that `VITE_AMAP_KEY` is used in `ARG` / `ENV`. This is expected because Vite injects map settings at build time. The AMap security code remains in the static frontend output; never commit `.env` or build artifacts to a public repository.
 
-### 配置高德地址反查
+### Configuring reverse geocoding
 
-地图使用的「Web 端（JS API）」Key 不能调用逆地理编码服务，需要在高德控制台额外创建一个「Web 服务」Key：
+The **Web JS API** key cannot call reverse-geocoding services. Create a separate **Web Service** key in the AMap console:
 
-1. 进入「应用管理」，在同一应用中点击「添加 Key」。
-2. 「服务平台」选择「Web 服务」。
-3. 在 `.env` 中填写：
+1. Open **Application Management** and click **Add Key** in the same application.
+2. Select **Web Service** as the platform.
+3. Add the key to `.env`:
 
 ```dotenv
-AMAP_WEB_SERVICE_KEY=你的Web服务Key
+AMAP_WEB_SERVICE_KEY=your-web-service-key
 ```
 
-4. 重新启动 xtesla：
+4. Restart xtesla:
 
 ```bash
 docker compose -f docker-compose.mobile-web.full.yml up -d
 
-# 或宿主机预编译方式
+# Or for the host-prebuild deployment
 make up
 ```
 
-后端通过 `/api/geocode/reverse` 代理请求，Key 不会进入前端构建产物。后端和前端都按坐标在内存中缓存地址，TTL 为 24 小时；服务或浏览器页面重启后缓存清空。未配置 Key、额度不足或请求失败时自动显示经纬度。
+The backend proxies requests through `/api/geocode/reverse`, so this key is not included in the frontend bundle. Both the backend and frontend cache addresses by coordinates in memory for 24 hours; caches reset when the service or browser page restarts. If the key is missing, the quota is exhausted, or the request fails, the UI shows raw coordinates.
 
 ## API
 
@@ -475,39 +479,39 @@ GET  /api/geocode/reverse?lat=30.5045&lng=104.0871
 GET  /api/geocode/district?name=成都市
 ```
 
-所有接口均无需登录。
+None of the endpoints require login.
 
-## 数据说明
+## Data behavior
 
-- TeslaMate 数据库中的时间按 UTC 存储，API 输出 RFC3339 UTC 时间，浏览器按手机本地时区显示。
-- 车辆休眠时 TeslaMate 不会持续上报，页面展示「最后更新」并标记数据是否过期。
-- 现有数据库没有车门、车窗和锁车状态；这些字段需要后续接入 Tesla Fleet API 或 Telemetry。
-- TeslaMate 的地址来自其反向地理编码结果，存储在 `addresses` 表。
-- 应用不会修改或删除 TeslaMate 的短距离、短时长行程；只在行程列表和当天行程中折叠展示，日历与汇总统计仍基于原始 `drives` 记录。
-- 短行程合并规则：相邻行程间隔不超过 10 分钟，且任一段距离 `<0.5km` 或时长 `<3min`；合并卡片保留每段原始行程详情入口。
-- 行程起终点缺失地址时，前端会请求后端的高德反向地理编码；未配置 `AMAP_WEB_SERVICE_KEY` 或反查失败时显示经纬度。
-- 配置 `VITE_AMAP_KEY` 和 `VITE_AMAP_SECURITY_CODE` 后使用高德地图 Web JS API，地图坐标会从 WGS84 转换为 GCJ-02；未配置或高德加载失败时自动回退 OpenStreetMap。
-- OSM 瓦片地址可通过 `VITE_MAP_TILE_URL` 替换。
-- 单次行程最多返回约 400 个抽稀轨迹点，避免手机加载数万条定位记录。
-- 轨迹范围接口最多取最近 80 段行程，每段最多约 64 个抽稀轨迹点；超出时返回 `truncated` 标记。
-- 城市足迹结果在后端缓存 5 分钟；请求带 `refresh=1` 时会重新汇总。
-- 城市足迹同时缓存在浏览器本地 24 小时，进入页面时先显示缓存并在后台更新；顶部刷新会清除足迹本地缓存。
-- 高德城市边界在后端和浏览器各缓存 7 天，返回前会抽稀边界点，减少手机端传输和绘制耗时。
-- 后端的城市边界请求会合并同一城市的并发请求，避免重复消耗高德额度。
-- 顶部刷新按钮会清空 `localStorage`（保留 `xtesla:cache:district:*`）、`sessionStorage`、Cache Storage 和已注册的 Service Worker，然后整页重载。
-- 到访省市基于 TeslaMate 已解析的行程起终点地址统计，并从地址层级中提取地级城市；城市地图位置取该城市已解析地址坐标的平均值，没有地址的行程不会计入省市列表。
-- 城市的到访次数按自然日合并：同一天内多段行程经过同一城市只计为一天。
+- TeslaMate stores timestamps in UTC. The API returns RFC3339 UTC timestamps, and the browser displays them in the phone's local timezone.
+- TeslaMate does not continuously report data while the vehicle is asleep. The UI shows the last update time and marks the data as stale when appropriate.
+- The current database schema does not contain door, window, or lock state. Those fields require a future Tesla Fleet API or Telemetry integration.
+- TeslaMate addresses come from its reverse-geocoding results and are stored in the `addresses` table.
+- xtesla never modifies or deletes TeslaMate's short or brief drives. It only collapses them in the drive list and daily drive view; calendar and aggregate statistics still use the original `drives` rows.
+- Short-drive merge rule: adjacent drives are collapsed when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes. Each original drive remains accessible from the merged card.
+- If a drive has no start or destination address, the frontend asks the backend for AMap reverse geocoding. Without `AMAP_WEB_SERVICE_KEY`, or when the lookup fails, raw coordinates are shown.
+- With `VITE_AMAP_KEY` and `VITE_AMAP_SECURITY_CODE`, the app uses the AMap Web JS API and converts map coordinates from WGS84 to GCJ-02. If AMap is not configured or fails to load, the map falls back to OpenStreetMap.
+- The OSM tile URL can be replaced with `VITE_MAP_TILE_URL`.
+- A single drive returns at most about 400 simplified track points to avoid loading tens of thousands of positions on a phone.
+- The range-track endpoint uses at most the latest 80 drives and about 64 simplified points per drive. If the limit is exceeded, the response includes a `truncated` flag.
+- City-footprint results are cached in the backend for 5 minutes. A request with `refresh=1` recalculates them.
+- City footprints are also cached in browser storage for 24 hours. Cached data is shown first and refreshed in the background. The title-bar refresh clears the local footprint cache.
+- AMap city boundaries are cached in the backend and browser for 7 days. Boundary points are simplified before transmission to reduce mobile transfer and rendering time.
+- Concurrent requests for the same city boundary are coalesced in the backend to avoid duplicate AMap quota usage.
+- The title-bar refresh clears `localStorage` (except `xtesla:cache:district:*`), `sessionStorage`, Cache Storage, and registered Service Workers, then reloads the page.
+- Visited provinces and cities are derived from TeslaMate's resolved drive start and destination addresses. Prefecture-level cities are extracted from the address hierarchy. A city's map position is the average of its resolved address coordinates; drives without addresses do not contribute to the footprint.
+- Visits are collapsed by calendar day: multiple drives through the same city on one day count as one visit day.
 
-## 安全边界
+## Security model
 
-- xtesla 没有内置登录鉴权，任何能通过允许 Host 访问端口的人都可以读取车辆数据。
-- xtesla 会拒绝 Host 不是 localhost、`*.ts.net` 或 Tailscale IP 的请求；该过滤不能替代防火墙或 Tailscale ACL。
-- TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`，且没有 xtesla 的 Host 过滤。不要把 `4000`、`3000`、`8088` 直接暴露到公网。
-- 远程访问应通过 Tailscale、VPN 或受控反向代理，并配置防火墙和 Tailscale ACL。
-- 数据库只暴露给 Docker 内部网络，`5432` 不映射到宿主机。
-- xtesla 容器只接收只读数据库账号、数据库名和可选的高德 Web 服务 Key，不接收 `TESLAMATE_DB_PASS`、TeslaMate 加密密钥或 Grafana 管理员密码。
-- 前端不包含数据库凭据；所有查询由 Go 后端完成。
-- `.env` 包含数据库密码、TeslaMate 加密密钥和 Grafana 密码，已被 `.gitignore` 忽略，不要提交。
-- 宿主机预编译方式的运行镜像基于 `docker.1ms.run/library/alpine:latest`，不包含 Go 工具链和 Node.js，只包含静态二进制、前端文件、CA 证书和时区文件。
-- Docker-only 全量构建最终使用 `scratch`，进一步减少运行镜像体积和攻击面。
-- 要启用真正的离线 PWA，需要 HTTPS；未配置可信 HTTPS 时只提供响应式网页和主屏幕快捷方式。
+- xtesla has no built-in authentication. Anyone who can reach the port with an allowed `Host` header can read vehicle data.
+- xtesla rejects requests whose `Host` is not localhost, `*.ts.net`, or a Tailscale IP. This filter is not a replacement for a firewall or Tailscale ACLs.
+- TeslaMate and Grafana bind only to `127.0.0.1` by default and do not have xtesla's Host filter. Never expose ports `4000`, `3000`, or `8088` directly to the public internet.
+- Use Tailscale, a VPN, or a controlled reverse proxy for remote access, together with firewall rules and Tailscale ACLs.
+- PostgreSQL is available only on the internal Docker network; port `5432` is not published to the host.
+- The xtesla container receives only the read-only database user, database name, and an optional AMap Web Service key. It does not receive `TESLAMATE_DB_PASS`, the TeslaMate encryption key, or the Grafana administrator password.
+- The frontend contains no database credentials. All database queries run in the Go backend.
+- `.env` contains database passwords, the TeslaMate encryption key, and the Grafana password. It is ignored by `.gitignore`; never commit it.
+- The host-prebuild runtime image is based on `docker.1ms.run/library/alpine:latest`. It contains only the static binary, frontend assets, CA certificates, and timezone data; it does not contain the Go toolchain or Node.js.
+- The full Docker-only build uses `scratch` for the final stage, further reducing image size and attack surface.
+- A true offline PWA requires HTTPS. Without trusted HTTPS, the app still provides a responsive web UI and a home-screen shortcut.
