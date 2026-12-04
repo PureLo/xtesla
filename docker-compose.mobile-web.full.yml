@@ -1,0 +1,53 @@
+name: xtesla
+
+services:
+  mobile-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GO_IMAGE: "${GO_IMAGE:-golang:alpine}"
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}"
+        GOPROXY: "${GOPROXY:-https://proxy.golang.org,direct}"
+        VITE_MAP_TILE_URL: "${VITE_MAP_TILE_URL:-}"
+        VITE_AMAP_KEY: "${VITE_AMAP_KEY:-}"
+        VITE_AMAP_SECURITY_CODE: "${VITE_AMAP_SECURITY_CODE:-}"
+    image: xtesla-mobile-web:full
+    restart: unless-stopped
+    environment:
+      LISTEN_ADDR: ":8080"
+      APP_TIMEZONE: "${APP_TIMEZONE:-Asia/Shanghai}"
+      DATABASE_HOST: "database"
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: "${DATABASE_NAME:-teslamate}"
+      DATABASE_USER: "${DATABASE_USER:-teslamate_ro}"
+      DATABASE_PASS: "${DATABASE_PASS:?set DATABASE_PASS in .env}"
+      AMAP_WEB_SERVICE_KEY: "${AMAP_WEB_SERVICE_KEY:-}"
+      TZ: "${APP_TIMEZONE:-Asia/Shanghai}"
+    ports:
+      - "${WEB_PORT:-8088}:8080"
+    networks:
+      - teslamate
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/xtesla", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  teslamate:
+    external: true
+    name: teslamate_default

@@ -1,16 +1,25 @@
-FROM golang:alpine AS frontend
+ARG GO_IMAGE=golang:alpine
+
+FROM ${GO_IMAGE} AS frontend
 RUN apk add --no-cache nodejs npm
 WORKDIR /src/frontend
+ARG NPM_REGISTRY=https://registry.npmjs.org
 ARG VITE_MAP_TILE_URL=""
-ENV VITE_MAP_TILE_URL=$VITE_MAP_TILE_URL
+ARG VITE_AMAP_KEY=""
+ARG VITE_AMAP_SECURITY_CODE=""
+ENV VITE_MAP_TILE_URL=$VITE_MAP_TILE_URL \
+    VITE_AMAP_KEY=$VITE_AMAP_KEY \
+    VITE_AMAP_SECURITY_CODE=$VITE_AMAP_SECURITY_CODE
 COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+RUN npm ci --registry=$NPM_REGISTRY
 COPY frontend/ ./
 RUN npm run build
 
-FROM golang:alpine AS backend
+FROM ${GO_IMAGE} AS backend
 RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /src/backend
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=$GOPROXY
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./

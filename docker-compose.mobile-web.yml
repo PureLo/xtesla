@@ -7,14 +7,16 @@ services:
       dockerfile: Dockerfile.runtime
     image: xtesla-mobile-web:local
     restart: unless-stopped
-    env_file:
-      - .env
     environment:
       LISTEN_ADDR: ":8080"
-      APP_TIMEZONE: Asia/Shanghai
-      DATABASE_HOST: database
+      APP_TIMEZONE: "${APP_TIMEZONE:-Asia/Shanghai}"
+      DATABASE_HOST: "database"
       DATABASE_PORT: "5432"
-      TZ: Asia/Shanghai
+      DATABASE_NAME: "${DATABASE_NAME:-teslamate}"
+      DATABASE_USER: "${DATABASE_USER:-teslamate_ro}"
+      DATABASE_PASS: "${DATABASE_PASS:?set DATABASE_PASS in .env}"
+      AMAP_WEB_SERVICE_KEY: "${AMAP_WEB_SERVICE_KEY:-}"
+      TZ: "${APP_TIMEZONE:-Asia/Shanghai}"
     ports:
       - "${WEB_PORT:-8088}:8080"
     networks:
