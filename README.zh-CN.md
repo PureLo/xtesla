@@ -4,6 +4,16 @@
 
 TeslaMate 移动端只读看板。数据直接来自 TeslaMate 使用的 PostgreSQL，不经过 Grafana，也不会修改 TeslaMate 本体。页面无需登录，仅允许通过 localhost 或 Tailscale 网络访问。
 
+## 产品截图
+
+以下截图全部使用合成演示数据，车辆名称、VIN 后缀、行程、地址和统计均为虚构内容。地图底图来自 OpenStreetMap，仅用于视觉展示。
+
+| 车辆 | 行程 |
+| :---: | :---: |
+| ![车辆页面](docs/screenshots/overview.png) | ![行程记录](docs/screenshots/drives.png) |
+| **驾驶统计** | **城市足迹** |
+| ![驾驶统计](docs/screenshots/stats.png) | ![城市足迹](docs/screenshots/footprints.png) |
+
 ## 部署架构
 
 从零部署时包含两套 Compose 栈，共享同一个 PostgreSQL 和 Docker 网络：
@@ -61,6 +71,7 @@ TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP
 ├── backend/                            Go API
 ├── frontend/                           Vue 移动端
 ├── db/readonly.sql                     只读数据库角色初始化
+├── docs/screenshots/                   使用合成演示数据的产品截图
 ├── Dockerfile                          全量多阶段构建
 ├── Dockerfile.runtime                  预编译产物运行镜像
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT

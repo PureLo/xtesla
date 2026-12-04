@@ -3,6 +3,7 @@
 .env
 .env.*
 certs
+docs/screenshots
 import
 *.log
 frontend/node_modules

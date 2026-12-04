@@ -4,6 +4,16 @@ English | [简体中文](README.zh-CN.md)
 
 A read-only mobile dashboard for TeslaMate. Data is read directly from the PostgreSQL database used by TeslaMate, never through Grafana, and xtesla does not modify TeslaMate itself. The app has no login page and only accepts requests from localhost or Tailscale hosts.
 
+## Screenshots
+
+All screenshots use synthetic demo data. Vehicle names, VIN suffix, trips, addresses, and statistics are fictional. Basemap tiles are provided by OpenStreetMap for visual context only.
+
+| Vehicle | Drives |
+| :---: | :---: |
+| ![Vehicle overview](docs/screenshots/overview.png) | ![Drive history](docs/screenshots/drives.png) |
+| **Driving statistics** | **City footprints** |
+| ![Driving statistics](docs/screenshots/stats.png) | ![City footprints](docs/screenshots/footprints.png) |
+
 ## Architecture
 
 A from-scratch deployment uses two Compose stacks that share the same PostgreSQL instance and Docker network:
@@ -61,6 +71,7 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 ├── backend/                            Go API
 ├── frontend/                           Vue mobile frontend
 ├── db/readonly.sql                     Read-only database role bootstrap
+├── docs/screenshots/                   Product screenshots with synthetic demo data
 ├── Dockerfile                          Full multi-stage build
 ├── Dockerfile.runtime                  Runtime image for host-built artifacts
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT
