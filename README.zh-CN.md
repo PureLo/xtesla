@@ -53,7 +53,7 @@ TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP
 - 访问限制：仅允许 localhost、Tailscale MagicDNS（`*.ts.net`）和 Tailscale IP 地址
 - 车辆当前状态：电量、续航、总里程、温度、胎压、位置
 - 车辆在线 / 休眠 / 离线 / 行驶 / 充电状态
-- 行程记录默认展示当天，并支持当天、7天、本月和自定义日期区间筛选，单次最多显示20条
+- 行程记录默认展示当天，并支持当天、7天、本月和自定义日期区间筛选，显示筛选结果的行程数与总里程，单次最多显示20条
 - 行程列表按展示层合并短行程：相邻间隔不超过 10 分钟，且任一段距离小于 0.5km 或时长小于 3 分钟；原始行程入口保留
 - 行程页固定展示地图，绘制当天、7天、本月或自定义日期区间筛选范围内的全部轨迹
 - 最近行程直接跳转详情，起终点地址直接标注
@@ -74,6 +74,7 @@ TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP
 ├── docs/screenshots/                   使用合成演示数据的产品截图
 ├── Dockerfile                          全量多阶段构建
 ├── Dockerfile.runtime                  预编译产物运行镜像
+├── Dockerfile.runtime.dockerignore     预编译运行镜像的构建上下文规则
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT
 ├── docker-compose.mobile-web.full.yml  Docker-only 构建并启动 xtesla
 ├── docker-compose.mobile-web.yml       使用宿主机预编译产物启动 xtesla

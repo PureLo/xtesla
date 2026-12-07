@@ -113,6 +113,7 @@ export interface Footprints {
 export interface DrivePage {
   items: DriveSummary[]
   total: number
+  total_distance_km: number
   limit: number
   offset: number
   has_more: boolean

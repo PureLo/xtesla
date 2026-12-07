@@ -23,6 +23,7 @@ const loading = ref(true)
 const error = ref('')
 const drives = ref<DriveSummary[]>([])
 const total = ref(0)
+const totalDistanceKm = ref(0)
 const hasMore = ref(false)
 const filterMode = ref<FilterMode>('today')
 const todayKey = localDateKey(new Date())
@@ -120,6 +121,7 @@ async function loadFirstPage() {
   loading.value = true
   drives.value = []
   total.value = 0
+  totalDistanceKm.value = 0
   hasMore.value = false
   try {
     const vehicles = await api.vehicles()
@@ -149,6 +151,7 @@ async function loadFirstPage() {
     drives.value = page.items
     void enrichDriveAddresses(drives.value)
     total.value = page.total
+    totalDistanceKm.value = page.total_distance_km
     hasMore.value = page.has_more
   } catch (loadError) {
     if (version === requestVersion) {
@@ -319,6 +322,16 @@ onMounted(loadFirstPage)
       <div class="drive-filter-meta">
         <span>{{ rangeLabel }}</span>
         <span v-if="hasMore">最多显示 20 条</span>
+      </div>
+      <div v-if="!loading && !error" class="drive-filter-summary">
+        <div>
+          <span>筛选行程</span>
+          <strong>{{ total }} 条</strong>
+        </div>
+        <div>
+          <span>行驶里程</span>
+          <strong>{{ formatKm(totalDistanceKm, 1) }}</strong>
+        </div>
       </div>
       <p v-if="mergedTripCount > 0" class="drive-merge-hint">
         已将 {{ mergedTripCount }} 段相邻行程按短行程规则合并，原始入口保留

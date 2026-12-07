@@ -115,11 +115,12 @@ type Footprints struct {
 }
 
 type DrivePage struct {
-	Items   []DriveSummary `json:"items"`
-	Total   int            `json:"total"`
-	Limit   int            `json:"limit"`
-	Offset  int            `json:"offset"`
-	HasMore bool           `json:"has_more"`
+	Items           []DriveSummary `json:"items"`
+	Total           int            `json:"total"`
+	TotalDistanceKM float64        `json:"total_distance_km"`
+	Limit           int            `json:"limit"`
+	Offset          int            `json:"offset"`
+	HasMore         bool           `json:"has_more"`
 }
 
 type MonthStat struct {

@@ -82,12 +82,15 @@ func (s *Store) ListDrives(
 		args = append(args, day.AddDate(0, 0, 1).UTC())
 	}
 
-	var total int
+	var (
+		total           int
+		totalDistanceKM float64
+	)
 	if err := s.pool.QueryRow(
 		ctx,
-		`SELECT count(*) FROM drives d WHERE `+where,
+		`SELECT count(*), coalesce(sum(d.distance), 0) FROM drives d WHERE `+where,
 		args...,
-	).Scan(&total); err != nil {
+	).Scan(&total, &totalDistanceKM); err != nil {
 		return DrivePage{}, err
 	}
 
@@ -122,11 +125,12 @@ func (s *Store) ListDrives(
 	}
 
 	return DrivePage{
-		Items:   items,
-		Total:   total,
-		Limit:   limit,
-		Offset:  offset,
-		HasMore: offset+len(items) < total,
+		Items:           items,
+		Total:           total,
+		TotalDistanceKM: totalDistanceKM,
+		Limit:           limit,
+		Offset:          offset,
+		HasMore:         offset+len(items) < total,
 	}, nil
 }
 

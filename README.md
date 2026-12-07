@@ -53,7 +53,7 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 - Access control: only localhost, Tailscale MagicDNS (`*.ts.net`), and Tailscale IP addresses
 - Vehicle status: battery, range, odometer, temperatures, tire pressure, and location
 - Online / asleep / offline / driving / charging state
-- Drives default to today with filters for today, the last 7 days, the current month, or a custom date range; up to 20 drives are shown at a time
+- Drives default to today with filters for today, the last 7 days, the current month, or a custom date range; filtered drive count and total distance are shown, with up to 20 drives listed at a time
 - Short adjacent drives are merged in the list UI when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes; original drive entries remain available
 - A persistent map on the Drives page draws all tracks in the selected range
 - Recent drives open directly in the detail view with start and destination addresses
@@ -74,6 +74,7 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 ├── docs/screenshots/                   Product screenshots with synthetic demo data
 ├── Dockerfile                          Full multi-stage build
 ├── Dockerfile.runtime                  Runtime image for host-built artifacts
+├── Dockerfile.runtime.dockerignore     Build context for the runtime image
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT
 ├── docker-compose.mobile-web.full.yml  Build and run xtesla entirely in Docker
 ├── docker-compose.mobile-web.yml       Run xtesla from host-built artifacts

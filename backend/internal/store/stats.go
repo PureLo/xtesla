@@ -340,6 +340,8 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 	}
 	chargeDayRows.Close()
 
+	includeRangeOnlyDays(daysByDate, rangeByDay, monthStartLocal.Format("2006-01"))
+
 	dates := make([]string, 0, len(daysByDate))
 	for date := range daysByDate {
 		dates = append(dates, date)
@@ -381,6 +383,26 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 	)
 
 	return result, nil
+}
+
+func includeRangeOnlyDays(
+	daysByDate map[string]*CalendarDay,
+	rangeByDay map[string]dailyRangeStats,
+	prefix string,
+) {
+	for date, stats := range rangeByDay {
+		if prefix != "" && (len(date) < len(prefix) || date[:len(prefix)] != prefix) {
+			continue
+		}
+		if stats.DriveRangeLossKM == 0 &&
+			stats.ChargeRangeGainKM == 0 &&
+			stats.ParkedRangeLossKM == 0 {
+			continue
+		}
+		if daysByDate[date] == nil {
+			daysByDate[date] = &CalendarDay{Date: date}
+		}
+	}
 }
 
 type dailyRangeStats struct {
