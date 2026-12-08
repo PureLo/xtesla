@@ -487,7 +487,7 @@ GET  /api/vehicles/{id}/calendar?year=2026&month=12
 GET  /api/vehicles/{id}/tracks?start=2026-12-01&end=2026-12-03
 GET  /api/vehicles/{id}/footprints
 GET  /api/drives/{id}
-GET  /api/geocode/reverse?lat=30.5045&lng=104.0871
+GET  /api/geocode/reverse?lat=<latitude>&lng=<longitude>
 GET  /api/geocode/district?name=成都市
 ```
 
@@ -501,7 +501,7 @@ None of the endpoints require login.
 - TeslaMate addresses come from its reverse-geocoding results and are stored in the `addresses` table.
 - xtesla never modifies or deletes TeslaMate's short or brief drives. It only collapses them in the drive list and daily drive view; calendar and aggregate statistics still use the original `drives` rows.
 - Short-drive merge rule: adjacent drives are collapsed when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes. Each original drive remains accessible from the merged card.
-- If a drive has no start or destination address, the frontend asks the backend for AMap reverse geocoding. Without `AMAP_WEB_SERVICE_KEY`, or when the lookup fails, raw coordinates are shown.
+- If a drive has no start or destination address, the frontend asks the backend for AMap reverse geocoding. The list shows a compact AOI name (or a shortened address) while the full address remains available as the tooltip; without `AMAP_WEB_SERVICE_KEY`, or when the lookup fails, raw coordinates are shown.
 - With `VITE_AMAP_KEY` and `VITE_AMAP_SECURITY_CODE`, the app uses the AMap Web JS API and converts map coordinates from WGS84 to GCJ-02. If AMap is not configured or fails to load, the map falls back to OpenStreetMap.
 - The OSM tile URL can be replaced with `VITE_MAP_TILE_URL`.
 - A single drive returns at most about 400 simplified track points to avoid loading tens of thousands of positions on a phone.
@@ -511,7 +511,7 @@ None of the endpoints require login.
 - AMap city boundaries are cached in the backend and browser for 7 days. Boundary points are simplified before transmission to reduce mobile transfer and rendering time.
 - Concurrent requests for the same city boundary are coalesced in the backend to avoid duplicate AMap quota usage.
 - The title-bar refresh clears `localStorage` (except `xtesla:cache:district:*`), `sessionStorage`, Cache Storage, and registered Service Workers, then reloads the page.
-- Visited provinces and cities are derived from TeslaMate's resolved drive start and destination addresses. Prefecture-level cities are extracted from the address hierarchy. A city's map position is the average of its resolved address coordinates; drives without addresses do not contribute to the footprint.
+- Visited provinces and cities are derived from drive start and destination endpoints. TeslaMate's resolved address hierarchy is used when present; otherwise the backend resolves the endpoint coordinates through AMap. A city's map position is the average of its endpoint coordinates.
 - Visits are collapsed by calendar day: multiple drives through the same city on one day count as one visit day.
 
 ## Security model

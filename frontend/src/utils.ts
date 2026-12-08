@@ -143,6 +143,44 @@ export function driveEndName(drive: DriveSummary): string {
   )
 }
 
+export function driveStartLabel(drive: DriveSummary): string {
+  return (
+    compactKnownPlace(drive.start_place) ||
+    compactPlaceName(drive.start_address) ||
+    formatCoordinatePlace(drive.start_latitude, drive.start_longitude) ||
+    '起点'
+  )
+}
+
+export function driveEndLabel(drive: DriveSummary): string {
+  return (
+    compactKnownPlace(drive.end_place) ||
+    compactPlaceName(drive.end_address) ||
+    formatCoordinatePlace(drive.end_latitude, drive.end_longitude) ||
+    '终点'
+  )
+}
+
+export function driveStartDetail(drive: DriveSummary): string {
+  return detailPlaceName(
+    drive.start_place,
+    drive.start_address,
+    drive.start_latitude,
+    drive.start_longitude,
+    '起点',
+  )
+}
+
+export function driveEndDetail(drive: DriveSummary): string {
+  return detailPlaceName(
+    drive.end_place,
+    drive.end_address,
+    drive.end_latitude,
+    drive.end_longitude,
+    '终点',
+  )
+}
+
 export function driveRoute(drive: DriveSummary): string {
   if (
     !drive.start_address &&
@@ -152,9 +190,133 @@ export function driveRoute(drive: DriveSummary): string {
   ) {
     return `行程 #${drive.id}`
   }
-  const start = driveStartName(drive)
-  const end = driveEndName(drive)
+  const start = driveStartLabel(drive)
+  const end = driveEndLabel(drive)
   return `${start} → ${end}`
+}
+
+const ADMIN_PREFIXES = [
+  /^中国/,
+  /^[\u4e00-\u9fa5]{2,8}?(?:特别行政区|自治区|省)/,
+  /^[\u4e00-\u9fa5]{2,10}?(?:自治州|地区|盟|市)/,
+  /^[\u4e00-\u9fa5]{2,8}?(?:区|县|旗)/,
+  /^[\u4e00-\u9fa5]{2,8}?(?:街道|镇|乡)/,
+]
+
+const PREFIX_PATTERNS = {
+  province: /^([\u4e00-\u9fa5]{2,8}?(?:特别行政区|自治区|省))/,
+  city: /^([\u4e00-\u9fa5]{2,10}?(?:自治州|地区|盟|市))/,
+  district: /^([\u4e00-\u9fa5]{2,8}?(?:区|县|旗))/,
+  street: /^([\u4e00-\u9fa5]{2,8}?(?:街道|镇|乡))/,
+}
+
+function detailPlaceName(
+  place: string | null | undefined,
+  address: string | null | undefined,
+  latitude: number | null | undefined,
+  longitude: number | null | undefined,
+  fallback: string,
+): string {
+  const name = place?.trim()
+  const full = address?.trim()
+  if (name && full) {
+    const prefix = administrativePrefix(full)
+    const combined = prefix
+      ? prefix.includes(name)
+        ? prefix
+        : `${prefix}${name}`
+      : full
+    return elideMiddle(combined, 30)
+  }
+  if (full) {
+    return elideMiddle(full, 30)
+  }
+  if (name) {
+    return elideMiddle(name, 30)
+  }
+  return (
+    formatCoordinatePlace(latitude, longitude) ||
+    fallback
+  )
+}
+
+function administrativePrefix(address: string): string {
+  if (address.includes(',')) {
+    return commaAddressPrefix(address)
+  }
+  let rest = address.replace(/\s+/g, '').replace(/^中国/, '')
+  let prefix = ''
+  for (const pattern of [
+    PREFIX_PATTERNS.province,
+    PREFIX_PATTERNS.city,
+    PREFIX_PATTERNS.district,
+    PREFIX_PATTERNS.street,
+  ]) {
+    const match = rest.match(pattern)
+    if (!match) {
+      continue
+    }
+    prefix += match[1]
+    rest = rest.slice(match[0].length)
+  }
+  return prefix
+}
+
+function commaAddressPrefix(address: string): string {
+  const parts = address
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .reverse()
+  let province = ''
+  let city = ''
+  let district = ''
+  let street = ''
+  for (const part of parts) {
+    if (!province && /(特别行政区|自治区|省)$/.test(part)) {
+      province = part
+    } else if (!city && /(自治州|地区|盟|市)$/.test(part)) {
+      city = part
+    } else if (!district && /(区|县|旗)$/.test(part)) {
+      district = part
+    } else if (!street && /(街道|镇|乡)$/.test(part)) {
+      street = part
+    }
+  }
+  return `${province}${city}${district}${street}`
+}
+
+export function compactPlaceName(value: string | null | undefined): string {
+  const address = value?.trim()
+  if (!address) {
+    return ''
+  }
+  let place = address.replace(/\s+/g, '')
+  for (const prefix of ADMIN_PREFIXES) {
+    const next = place.replace(prefix, '')
+    if (next !== place && next) {
+      place = next
+    }
+  }
+  return elideMiddle(place || address, 14)
+}
+
+function compactKnownPlace(value: string | null | undefined): string {
+  const place = value?.trim()
+  if (!place) {
+    return ''
+  }
+  return elideMiddle(place, 18)
+}
+
+function elideMiddle(value: string, limit: number): string {
+  const runes = Array.from(value)
+  if (runes.length <= limit) {
+    return value
+  }
+  const head = Math.max(4, Math.floor(limit / 3))
+  const tail = limit - head - 1
+  return `${runes.slice(0, head).join('')}…${runes.slice(-tail).join('')}`
 }
 
 function formatCoordinatePlace(

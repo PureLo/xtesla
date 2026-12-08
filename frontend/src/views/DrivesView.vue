@@ -9,7 +9,9 @@ import { enrichDriveAddresses } from '../geocode'
 import { usePageLoading } from '../refresh'
 import type { CalendarStats, DriveSummary, TrackRange } from '../types'
 import {
+  driveEndLabel,
   driveEndName,
+  driveStartLabel,
   driveStartName,
   formatDateTime,
   formatDuration,
@@ -425,13 +427,13 @@ onMounted(loadFirstPage)
               <div class="drive-place-row">
                 <span class="drive-place-tag start">起</span>
                 <span class="drive-place" :title="driveStartName(group.start)">
-                  {{ driveStartName(group.start) }}
+                  {{ driveStartLabel(group.start) }}
                 </span>
               </div>
               <div class="drive-place-row">
                 <span class="drive-place-tag end">终</span>
                 <span class="drive-place" :title="driveEndName(group.end)">
-                  {{ driveEndName(group.end) }}
+                  {{ driveEndLabel(group.end) }}
                 </span>
               </div>
             </div>

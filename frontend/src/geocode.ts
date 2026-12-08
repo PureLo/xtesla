@@ -7,11 +7,17 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 
 interface CachedAddress {
   address: string
+  name: string
   expiresAt: number
 }
 
+interface ReverseGeocodeResult {
+  address: string
+  name: string
+}
+
 const cache = new Map<string, CachedAddress>()
-const inFlight = new Map<string, Promise<string>>()
+const inFlight = new Map<string, Promise<ReverseGeocodeResult>>()
 const queue: Array<() => void> = []
 let activeRequests = 0
 let disabled = false
@@ -26,7 +32,7 @@ function cacheKey(latitude: number, longitude: number): string {
   return `${latitude.toFixed(5)},${longitude.toFixed(5)}`
 }
 
-function getCached(key: string): string | undefined {
+function getCached(key: string): ReverseGeocodeResult | undefined {
   const entry = cache.get(key)
   if (!entry) {
     return undefined
@@ -35,10 +41,10 @@ function getCached(key: string): string | undefined {
     cache.delete(key)
     return undefined
   }
-  return entry.address
+  return { address: entry.address, name: entry.name }
 }
 
-function setCached(key: string, address: string) {
+function setCached(key: string, address: string, name: string) {
   if (cache.size >= MAX_CACHE_ENTRIES) {
     const now = Date.now()
     for (const [cacheKey, entry] of cache) {
@@ -56,6 +62,7 @@ function setCached(key: string, address: string) {
   }
   cache.set(key, {
     address,
+    name,
     expiresAt: Date.now() + CACHE_TTL_MS,
   })
 }
@@ -83,7 +90,7 @@ function runLimited<T>(task: () => Promise<T>): Promise<T> {
 async function reverseGeocode(
   latitude: number,
   longitude: number,
-): Promise<string> {
+): Promise<ReverseGeocodeResult> {
   const key = cacheKey(latitude, longitude)
   const cached = getCached(key)
   if (cached) {
@@ -108,6 +115,7 @@ async function reverseGeocode(
     const payload = (await response.json()) as {
       enabled?: boolean
       address?: string
+      name?: string
     }
     if (payload.enabled === false) {
       disabled = true
@@ -117,8 +125,9 @@ async function reverseGeocode(
     if (!name || name === '[]') {
       throw new Error('高德未返回地址')
     }
-    setCached(key, name)
-    return name
+    const place = payload.name?.trim() || ''
+    setCached(key, name, place)
+    return { address: name, name: place }
   }).finally(() => {
     inFlight.delete(key)
   })
@@ -144,11 +153,13 @@ async function fillEndpoint(
   }
 
   try {
-    const name = await reverseGeocode(latitude, longitude)
+    const result = await reverseGeocode(latitude, longitude)
     if (kind === 'start') {
-      drive.start_address = name
+      drive.start_address = result.address
+      drive.start_place = result.name
     } else {
-      drive.end_address = name
+      drive.end_address = result.address
+      drive.end_place = result.name
     }
   } catch {
     // 反查失败时保留经纬度兜底展示。

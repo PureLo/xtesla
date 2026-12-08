@@ -9,7 +9,9 @@ import { usePageLoading } from '../refresh'
 import type { DriveDetail } from '../types'
 import {
   averageSpeed,
+  driveEndDetail,
   driveEndName,
+  driveStartDetail,
   driveStartName,
   formatDateTime,
   formatDuration,
@@ -106,7 +108,7 @@ onMounted(loadDrive)
               class="trip-route-address"
               :title="driveStartName(detail.drive)"
             >
-              {{ driveStartName(detail.drive) }}
+              {{ driveStartDetail(detail.drive) }}
             </p>
           </div>
         </div>
@@ -130,7 +132,7 @@ onMounted(loadDrive)
               class="trip-route-address"
               :title="driveEndName(detail.drive)"
             >
-              {{ driveEndName(detail.drive) }}
+              {{ driveEndDetail(detail.drive) }}
             </p>
           </div>
         </div>

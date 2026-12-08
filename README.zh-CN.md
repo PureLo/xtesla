@@ -487,7 +487,7 @@ GET  /api/vehicles/{id}/calendar?year=2026&month=12
 GET  /api/vehicles/{id}/tracks?start=2026-12-01&end=2026-12-03
 GET  /api/vehicles/{id}/footprints
 GET  /api/drives/{id}
-GET  /api/geocode/reverse?lat=30.5045&lng=104.0871
+GET  /api/geocode/reverse?lat=<latitude>&lng=<longitude>
 GET  /api/geocode/district?name=成都市
 ```
 
@@ -501,7 +501,7 @@ GET  /api/geocode/district?name=成都市
 - TeslaMate 的地址来自其反向地理编码结果，存储在 `addresses` 表。
 - 应用不会修改或删除 TeslaMate 的短距离、短时长行程；只在行程列表和当天行程中折叠展示，日历与汇总统计仍基于原始 `drives` 记录。
 - 短行程合并规则：相邻行程间隔不超过 10 分钟，且任一段距离 `<0.5km` 或时长 `<3min`；合并卡片保留每段原始行程详情入口。
-- 行程起终点缺失地址时，前端会请求后端的高德反向地理编码；未配置 `AMAP_WEB_SERVICE_KEY` 或反查失败时显示经纬度。
+- 行程起终点缺失地址时，前端会请求后端的高德反向地理编码：列表优先显示简短的 AOI 地名，没有 AOI 时自动去掉省、市、区县和街道前缀；完整地址保留在悬停提示中。未配置 `AMAP_WEB_SERVICE_KEY` 或反查失败时显示经纬度。
 - 配置 `VITE_AMAP_KEY` 和 `VITE_AMAP_SECURITY_CODE` 后使用高德地图 Web JS API，地图坐标会从 WGS84 转换为 GCJ-02；未配置或高德加载失败时自动回退 OpenStreetMap。
 - OSM 瓦片地址可通过 `VITE_MAP_TILE_URL` 替换。
 - 单次行程最多返回约 400 个抽稀轨迹点，避免手机加载数万条定位记录。
@@ -511,7 +511,7 @@ GET  /api/geocode/district?name=成都市
 - 高德城市边界在后端和浏览器各缓存 7 天，返回前会抽稀边界点，减少手机端传输和绘制耗时。
 - 后端的城市边界请求会合并同一城市的并发请求，避免重复消耗高德额度。
 - 顶部刷新按钮会清空 `localStorage`（保留 `xtesla:cache:district:*`）、`sessionStorage`、Cache Storage 和已注册的 Service Worker，然后整页重载。
-- 到访省市基于 TeslaMate 已解析的行程起终点地址统计，并从地址层级中提取地级城市；城市地图位置取该城市已解析地址坐标的平均值，没有地址的行程不会计入省市列表。
+- 到访省市基于行程起终点统计：有 TeslaMate 地址时从地址层级提取地级城市，没有地址时由后端按端点坐标走高德反查；城市地图位置取该城市端点坐标的平均值。
 - 城市的到访次数按自然日合并：同一天内多段行程经过同一城市只计为一天。
 
 ## 安全边界

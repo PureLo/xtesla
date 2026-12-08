@@ -35,7 +35,7 @@ func (s *Server) handleVehicleFootprints(w http.ResponseWriter, r *http.Request)
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
 
-	data, err := s.store.Footprints(ctx, carID)
+	data, err := s.store.Footprints(ctx, carID, s.resolveFootprintPlace)
 	if err != nil {
 		s.internalError(w, "vehicle footprints", err)
 		return

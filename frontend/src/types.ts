@@ -46,6 +46,8 @@ export interface DriveSummary {
   speed_max_kmh: number | null
   start_address: string | null
   end_address: string | null
+  start_place?: string | null
+  end_place?: string | null
   start_latitude: number | null
   start_longitude: number | null
   end_latitude: number | null

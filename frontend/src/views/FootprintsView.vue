@@ -204,7 +204,7 @@ onMounted(() => {
         <p v-else class="empty-text">暂无省市地址数据</p>
 
         <p class="footprint-note">
-          依据 TeslaMate 已解析的行程起终点地址统计，未解析地点不计入。
+          依据行程起终点统计；缺少 TeslaMate 地址时按端点坐标反查城市。
         </p>
       </article>
     </template>

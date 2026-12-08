@@ -8,7 +8,9 @@ import { usePageLoading } from '../refresh'
 import type { DriveSummary, VehicleStatus } from '../types'
 import { amapMarkerURL } from '../utils/geo'
 import {
+  driveEndLabel,
   driveEndName,
+  driveStartLabel,
   driveStartName,
   formatAge,
   formatDateTime,
@@ -278,11 +280,11 @@ onUnmounted(() => {
               <strong>{{ formatKm(drive.distance_km) }}</strong>
               <span class="recent-tab-route">
                 <span :title="driveStartName(drive)">
-                  {{ driveStartName(drive) }}
+                  {{ driveStartLabel(drive) }}
                 </span>
                 <span class="recent-tab-arrow">→</span>
                 <span :title="driveEndName(drive)">
-                  {{ driveEndName(drive) }}
+                  {{ driveEndLabel(drive) }}
                 </span>
               </span>
             </RouterLink>

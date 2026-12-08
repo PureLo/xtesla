@@ -13,8 +13,8 @@ import type {
 } from '../types'
 import { usePageLoading } from '../refresh'
 import {
-  driveEndName,
-  driveStartName,
+  driveEndLabel,
+  driveStartLabel,
   formatDuration,
   formatKm,
   formatNumber,
@@ -792,7 +792,7 @@ onUnmounted(() => {
                 </span>
               </span>
               <span class="day-drive-route">
-                {{ driveStartName(group.start) }} → {{ driveEndName(group.end) }}
+                {{ driveStartLabel(group.start) }} → {{ driveEndLabel(group.end) }}
               </span>
               <span class="day-drive-metrics">
                 {{ formatKm(group.distanceKm) }} ·

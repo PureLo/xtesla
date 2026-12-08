@@ -2,12 +2,35 @@ package store
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
-func (s *Store) Footprints(ctx context.Context, carID int) (Footprints, error) {
+type FootprintPlace struct {
+	Province string
+	City     string
+	District string
+}
+
+type FootprintPlaceResolver func(
+	ctx context.Context,
+	latitude,
+	longitude float64,
+) (FootprintPlace, bool)
+
+type footprintResolveKey struct {
+	latitude  float64
+	longitude float64
+}
+
+func (s *Store) Footprints(
+	ctx context.Context,
+	carID int,
+	resolve FootprintPlaceResolver,
+) (Footprints, error) {
 	result := Footprints{
 		Provinces: make([]FootprintProvince, 0, 16),
 	}
@@ -28,7 +51,7 @@ func (s *Store) Footprints(ctx context.Context, carID int) (Footprints, error) {
 		return Footprints{}, err
 	}
 
-	provinces, err := s.footprintProvinces(ctx, carID)
+	provinces, err := s.footprintProvinces(ctx, carID, resolve)
 	if err != nil {
 		return Footprints{}, err
 	}
@@ -41,30 +64,43 @@ func (s *Store) Footprints(ctx context.Context, carID int) (Footprints, error) {
 	return result, nil
 }
 
-func (s *Store) footprintProvinces(ctx context.Context, carID int) ([]FootprintProvince, error) {
+func (s *Store) footprintProvinces(
+	ctx context.Context,
+	carID int,
+	resolve FootprintPlaceResolver,
+) ([]FootprintProvince, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH endpoints AS (
-			SELECT start_date AS visited_at, start_address_id AS address_id
-			FROM drives
-			WHERE car_id = $1 AND start_address_id IS NOT NULL
+			SELECT
+				d.start_date AS visited_at,
+				d.start_address_id AS address_id,
+				sp.latitude::float8 AS latitude,
+				sp.longitude::float8 AS longitude
+			FROM drives d
+			JOIN positions sp ON sp.id = d.start_position_id
+			WHERE d.car_id = $1
 			UNION ALL
-			SELECT coalesce(end_date, start_date), end_address_id
-			FROM drives
-			WHERE car_id = $1 AND end_address_id IS NOT NULL
+			SELECT
+				coalesce(d.end_date, d.start_date),
+				d.end_address_id,
+				ep.latitude::float8,
+				ep.longitude::float8
+			FROM drives d
+			JOIN positions ep ON ep.id = d.end_position_id
+			WHERE d.car_id = $1
 		)
 		SELECT
 			e.visited_at,
-			coalesce(nullif(btrim(a.state), ''), '未知省份') AS province,
-			coalesce(
-				nullif(btrim(a.city), ''),
-				nullif(btrim(a.county), ''),
-				'未知城市'
-			) AS city,
-			coalesce(a.display_name, '') AS display_name,
+			a.state,
+			a.city,
+			a.county,
+			a.display_name,
 			a.latitude::float8,
-			a.longitude::float8
+			a.longitude::float8,
+			e.latitude,
+			e.longitude
 		FROM endpoints e
-		JOIN addresses a ON a.id = e.address_id
+		LEFT JOIN addresses a ON a.id = e.address_id
 		ORDER BY e.visited_at DESC`, carID)
 	if err != nil {
 		return nil, err
@@ -82,27 +118,115 @@ func (s *Store) footprintProvinces(ctx context.Context, carID int) ([]FootprintP
 		cities map[string]*cityAccumulator
 	}
 
-	provinceByName := make(map[string]*provinceAccumulator)
+	type endpoint struct {
+		visitedAt   time.Time
+		state       *string
+		rawCityName *string
+		countyName  *string
+		displayName *string
+		addressLat  *float64
+		addressLng  *float64
+		positionLat *float64
+		positionLng *float64
+	}
+
+	endpoints := make([]endpoint, 0, 1024)
+	resolveKeys := make(map[footprintResolveKey]struct{})
 	for rows.Next() {
 		var (
-			visitedAt    time.Time
-			provinceName string
-			rawCity      string
-			displayName  string
-			latitude     *float64
-			longitude    *float64
+			item endpoint
 		)
 		if err := rows.Scan(
-			&visitedAt,
-			&provinceName,
-			&rawCity,
-			&displayName,
-			&latitude,
-			&longitude,
+			&item.visitedAt,
+			&item.state,
+			&item.rawCityName,
+			&item.countyName,
+			&item.displayName,
+			&item.addressLat,
+			&item.addressLng,
+			&item.positionLat,
+			&item.positionLng,
 		); err != nil {
 			return nil, err
 		}
-		cityName := deriveCityName(provinceName, rawCity, displayName)
+		endpoints = append(endpoints, item)
+		if stringValue(item.state) == "" &&
+			stringValue(item.rawCityName) == "" &&
+			stringValue(item.countyName) == "" &&
+			stringValue(item.displayName) == "" &&
+			item.positionLat != nil && item.positionLng != nil {
+			resolveKeys[makeResolveKey(
+				*item.positionLat,
+				*item.positionLng,
+			)] = struct{}{}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	resolvedPlaces := make(map[footprintResolveKey]FootprintPlace)
+	if resolve != nil && len(resolveKeys) > 0 {
+		var (
+			mu       sync.Mutex
+			wait     sync.WaitGroup
+			maxTasks = 3
+		)
+		slots := make(chan struct{}, maxTasks)
+		for key := range resolveKeys {
+			key := key
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				place, ok := resolvePlace(ctx, resolve, key)
+				if !ok {
+					return
+				}
+				mu.Lock()
+				resolvedPlaces[key] = place
+				mu.Unlock()
+			}()
+		}
+		wait.Wait()
+	}
+
+	provinceByName := make(map[string]*provinceAccumulator)
+	for _, item := range endpoints {
+		provinceName := stringValue(item.state)
+		rawCity := firstNonEmpty(
+			stringValue(item.rawCityName),
+			stringValue(item.countyName),
+		)
+		displayNameValue := stringValue(item.displayName)
+		latitude := item.addressLat
+		longitude := item.addressLng
+		if latitude == nil || longitude == nil {
+			latitude = item.positionLat
+			longitude = item.positionLng
+		}
+		if provinceName == "" && rawCity == "" && displayNameValue == "" {
+			if item.positionLat == nil || item.positionLng == nil {
+				continue
+			}
+			key := makeResolveKey(*item.positionLat, *item.positionLng)
+			place, ok := resolvedPlaces[key]
+			if !ok {
+				continue
+			}
+			provinceName = place.Province
+			rawCity = firstNonEmpty(place.City, place.District)
+			latitude = item.positionLat
+			longitude = item.positionLng
+		}
+		if provinceName == "" {
+			provinceName = "未知省份"
+		}
+		cityName := deriveCityName(provinceName, rawCity, displayNameValue)
+		if cityName == "" {
+			cityName = "未知城市"
+		}
 		province, ok := provinceByName[provinceName]
 		if !ok {
 			province = &provinceAccumulator{
@@ -115,18 +239,15 @@ func (s *Store) footprintProvinces(ctx context.Context, carID int) ([]FootprintP
 			city = &cityAccumulator{visitDays: make(map[string]struct{})}
 			province.cities[cityName] = city
 		}
-		city.visitDays[visitedAt.In(s.loc).Format("2006-01-02")] = struct{}{}
-		if visitedAt.After(city.lastVisited) {
-			city.lastVisited = visitedAt
+		city.visitDays[item.visitedAt.In(s.loc).Format("2006-01-02")] = struct{}{}
+		if item.visitedAt.After(city.lastVisited) {
+			city.lastVisited = item.visitedAt
 		}
 		if latitude != nil && longitude != nil {
 			city.latitudeSum += *latitude
 			city.longitudeSum += *longitude
 			city.pointCount++
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 
 	provinces := make([]FootprintProvince, 0, len(provinceByName))
@@ -159,6 +280,47 @@ func (s *Store) footprintProvinces(ctx context.Context, carID int) ([]FootprintP
 		return provinceLastVisited(provinces[i]).After(provinceLastVisited(provinces[j]))
 	})
 	return provinces, nil
+}
+
+func resolvePlace(
+	ctx context.Context,
+	resolve FootprintPlaceResolver,
+	key footprintResolveKey,
+) (FootprintPlace, bool) {
+	for attempt := 0; attempt < 3; attempt++ {
+		if place, ok := resolve(ctx, key.latitude, key.longitude); ok {
+			return place, true
+		}
+		select {
+		case <-ctx.Done():
+			return FootprintPlace{}, false
+		case <-time.After(time.Duration(attempt+1) * 150 * time.Millisecond):
+		}
+	}
+	return FootprintPlace{}, false
+}
+
+func makeResolveKey(latitude, longitude float64) footprintResolveKey {
+	return footprintResolveKey{
+		latitude:  math.Round(latitude*100) / 100,
+		longitude: math.Round(longitude*100) / 100,
+	}
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
 }
 
 func deriveCityName(province, fallback, displayName string) string {
