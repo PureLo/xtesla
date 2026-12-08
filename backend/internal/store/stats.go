@@ -454,38 +454,84 @@ func (s *Store) dailyRangeStats(
 				) AS end_range
 			FROM day_bounds b
 		),
-		drive_ranges AS (
+		process_ranges AS (
 			SELECT
-				to_char(
-					(start_date AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai',
-					'YYYY-MM-DD'
-				) AS day,
+				'drive'::text AS kind,
+				start_date,
+				end_date,
 				coalesce(start_ideal_range_km, start_rated_range_km)::float8 AS start_range,
 				coalesce(end_ideal_range_km, end_rated_range_km)::float8 AS end_range
 			FROM drives
-			WHERE car_id = $1 AND start_date >= $4 AND start_date < $5
-		),
-		charge_ranges AS (
+			WHERE car_id = $1
+			  AND start_date < $5
+			  AND (end_date IS NULL OR end_date > $4)
+			UNION ALL
 			SELECT
-				to_char(
-					(start_date AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai',
-					'YYYY-MM-DD'
-				) AS day,
+				'charge'::text AS kind,
+				start_date,
+				end_date,
 				coalesce(start_ideal_range_km, start_rated_range_km)::float8 AS start_range,
 				coalesce(end_ideal_range_km, end_rated_range_km)::float8 AS end_range
 			FROM charging_processes
-			WHERE car_id = $1 AND start_date >= $4 AND start_date < $5
+			WHERE car_id = $1
+			  AND start_date < $5
+			  AND (end_date IS NULL OR end_date > $4)
+		),
+		process_segments AS (
+			SELECT
+				p.kind,
+				b.day,
+				CASE
+					WHEN p.start_date >= b.start_utc THEN p.start_range
+					ELSE (
+						SELECT coalesce(pos.ideal_battery_range_km, pos.rated_battery_range_km)::float8
+						FROM positions pos
+						WHERE pos.car_id = $1
+						  AND pos.date >= p.start_date
+						  AND pos.date < b.start_utc
+						  AND coalesce(pos.ideal_battery_range_km, pos.rated_battery_range_km) IS NOT NULL
+						ORDER BY pos.date DESC
+						LIMIT 1
+					)
+				END AS segment_start_range,
+				CASE
+					WHEN p.end_date IS NOT NULL AND p.end_date <= b.end_utc THEN p.end_range
+					ELSE (
+						SELECT coalesce(pos.ideal_battery_range_km, pos.rated_battery_range_km)::float8
+						FROM positions pos
+						WHERE pos.car_id = $1
+						  AND pos.date >= p.start_date
+						  AND pos.date < b.end_utc
+						  AND coalesce(pos.ideal_battery_range_km, pos.rated_battery_range_km) IS NOT NULL
+						ORDER BY pos.date DESC
+						LIMIT 1
+					)
+				END AS segment_end_range
+			FROM process_ranges p
+			JOIN day_bounds b
+			  ON p.start_date < b.end_utc
+			 AND (p.end_date IS NULL OR p.end_date > b.start_utc)
+			WHERE p.start_range IS NOT NULL
+			  AND p.end_range IS NOT NULL
 		),
 		drive_daily AS (
-			SELECT day, sum(greatest(0, start_range - end_range))::float8 AS range_loss
-			FROM drive_ranges
-			WHERE start_range IS NOT NULL AND end_range IS NOT NULL
+			SELECT
+				day,
+				sum(greatest(0, segment_start_range - segment_end_range))::float8 AS range_loss
+			FROM process_segments
+			WHERE kind = 'drive'
+			  AND segment_start_range IS NOT NULL
+			  AND segment_end_range IS NOT NULL
 			GROUP BY day
 		),
 		charge_daily AS (
-			SELECT day, sum(greatest(0, end_range - start_range))::float8 AS range_gain
-			FROM charge_ranges
-			WHERE start_range IS NOT NULL AND end_range IS NOT NULL
+			SELECT
+				day,
+				sum(greatest(0, segment_end_range - segment_start_range))::float8 AS range_gain
+			FROM process_segments
+			WHERE kind = 'charge'
+			  AND segment_start_range IS NOT NULL
+			  AND segment_end_range IS NOT NULL
 			GROUP BY day
 		)
 		SELECT
@@ -501,8 +547,8 @@ func (s *Store) dailyRangeStats(
 			)::float8
 		FROM day_bounds b
 		LEFT JOIN range_bounds r ON r.day = b.day
-		LEFT JOIN drive_daily d ON d.day = to_char(b.day, 'YYYY-MM-DD')
-		LEFT JOIN charge_daily c ON c.day = to_char(b.day, 'YYYY-MM-DD')
+		LEFT JOIN drive_daily d ON d.day = b.day
+		LEFT JOIN charge_daily c ON c.day = b.day
 		ORDER BY b.day`,
 		carID,
 		startLocal.Format("2006-01-02"),
