@@ -167,18 +167,32 @@ small {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  animation: rise 0.24s ease-out;
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.page-swap-enter-active {
+  transition: opacity 0.18s ease-out;
+}
+
+.page-swap-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.page-swap-enter-from,
+.page-swap-leave-to {
+  opacity: 0;
+}
+
+.stats-swap-enter-active {
+  transition: opacity 0.16s ease-out;
+}
+
+.stats-swap-leave-active {
+  transition: opacity 0.1s ease-in;
+}
+
+.stats-swap-enter-from,
+.stats-swap-leave-to {
+  opacity: 0;
 }
 
 .card {
@@ -293,7 +307,7 @@ h2 {
   color: rgba(255, 255, 255, 0.55);
 }
 
-.hero-head h1 {
+.hero-head h2 {
   color: #fff;
   font-size: 24px;
 }
@@ -417,7 +431,7 @@ h2 {
   margin-bottom: 3px;
 }
 
-.overview-view .hero-head h1 {
+.overview-view .hero-head h2 {
   margin-bottom: 3px;
   font-size: 21px;
 }
@@ -1366,11 +1380,6 @@ h2 {
   align-items: flex-end;
 }
 
-.footprints-view .count-badge {
-  color: var(--footprint-accent);
-  background: var(--footprint-soft);
-}
-
 .footprint-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1401,6 +1410,7 @@ h2 {
 }
 
 .footprint-kpi > span {
+  padding-right: 28px;
   color: var(--muted);
   font-size: 10px;
   font-weight: 600;
@@ -1421,6 +1431,29 @@ h2 {
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.footprint-kpi-icon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--footprint-accent);
+  background: rgba(var(--footprint-accent-rgb), 0.08);
+}
+
+.footprint-kpi-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 
 .footprint-map-card,
@@ -1549,11 +1582,6 @@ h2 {
 
 .month-value {
   text-align: right;
-}
-
-.stats-view .count-badge {
-  color: var(--stats-accent-strong);
-  background: var(--stats-soft);
 }
 
 .stats-head-actions {
@@ -1775,6 +1803,18 @@ h2 {
   font-size: 17px;
 }
 
+.stats-mode-body,
+.stats-mode-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.stats-mode-panel {
+  gap: 14px;
+}
+
 .metric-foot {
   display: -webkit-box;
   overflow: hidden;
@@ -1800,6 +1840,18 @@ h2 {
 }
 
 .calendar-title h2 {
+  font-size: 16px;
+}
+
+.stats-panel-head {
+  align-items: center;
+}
+
+.stats-panel-head .eyebrow {
+  margin-bottom: 4px;
+}
+
+.stats-panel-head h2 {
   font-size: 16px;
 }
 
@@ -1897,6 +1949,17 @@ h2 {
   border-radius: 10px;
   color: #596273;
   background: #f7f9fb;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.14s ease,
+    border-color 0.16s ease,
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.calendar-day:active {
+  transform: scale(0.96);
 }
 
 .calendar-day.outside {
@@ -1930,7 +1993,8 @@ h2 {
   white-space: nowrap;
 }
 
-.calendar-state-bars {
+.calendar-state-bars,
+.year-month-states {
   display: flex;
   width: 100%;
   height: 38px;
@@ -1940,7 +2004,8 @@ h2 {
   margin-top: 2px;
 }
 
-.calendar-state-track {
+.calendar-state-track,
+.year-month-state {
   position: relative;
   display: block;
   width: 100%;
@@ -1951,19 +2016,23 @@ h2 {
 }
 
 .calendar-state-track.placeholder,
+.year-month-state.placeholder,
 .calendar-day.selected .calendar-state-track.placeholder {
   background: transparent;
 }
 
-.calendar-state-track > i {
+.calendar-state-track > i,
+.year-month-state > i {
   position: absolute;
   inset: 0 auto 0 0;
   display: block;
   height: 100%;
   border-radius: inherit;
+  transition: width 0.22s ease;
 }
 
-.calendar-state-track > b {
+.calendar-state-track > b,
+.year-month-state > b {
   position: relative;
   z-index: 1;
   display: block;
@@ -1976,30 +2045,36 @@ h2 {
   white-space: nowrap;
 }
 
-.calendar-state-track.drive {
+.calendar-state-track.drive,
+.year-month-state.drive {
   color: var(--state-drive);
   background: rgba(var(--state-drive-rgb), 0.13);
 }
 
-.calendar-state-track.drive > i {
+.calendar-state-track.drive > i,
+.year-month-state.drive > i {
   background: rgba(var(--state-drive-rgb), 0.52);
 }
 
-.calendar-state-track.charge {
+.calendar-state-track.charge,
+.year-month-state.charge {
   color: var(--state-charge-ink);
   background: rgba(var(--state-charge-rgb), 0.13);
 }
 
-.calendar-state-track.charge > i {
+.calendar-state-track.charge > i,
+.year-month-state.charge > i {
   background: rgba(var(--state-charge-rgb), 0.52);
 }
 
-.calendar-state-track.park {
+.calendar-state-track.park,
+.year-month-state.park {
   color: var(--state-park);
   background: rgba(var(--state-park-rgb), 0.13);
 }
 
-.calendar-state-track.park > i {
+.calendar-state-track.park > i,
+.year-month-state.park > i {
   background: rgba(var(--state-park-rgb), 0.52);
 }
 
@@ -2012,6 +2087,16 @@ h2 {
   color: #fff;
   background: var(--stats-accent-strong);
   box-shadow: 0 5px 13px rgba(var(--stats-accent-rgb), 0.22);
+  animation: calendar-day-select 0.2s ease-out;
+}
+
+@keyframes calendar-day-select {
+  0% {
+    transform: scale(0.97);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 .calendar-day.in-range {
@@ -2051,6 +2136,10 @@ h2 {
 
 .calendar-grid.loading {
   opacity: 0.5;
+}
+
+.calendar-grid {
+  transition: opacity 0.15s ease;
 }
 
 .calendar-legend {
@@ -2108,10 +2197,10 @@ h2 {
   flex-direction: column;
   gap: 6px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   color: var(--text);
-  background: #f8fafc;
+  background: #f7f9fb;
   text-align: left;
   transition:
     transform 0.16s ease,
@@ -2125,9 +2214,49 @@ h2 {
 }
 
 .year-month-card.active {
-  border-color: rgba(var(--stats-accent-rgb), 0.34);
-  background: var(--stats-soft);
-  box-shadow: 0 5px 16px rgba(var(--stats-accent-rgb), 0.1);
+  border-color: var(--stats-accent-strong);
+  color: #fff;
+  background: var(--stats-accent-strong);
+  box-shadow: 0 5px 13px rgba(var(--stats-accent-rgb), 0.22);
+}
+
+.year-month-card.active .year-month-top > span,
+.year-month-card.active > strong {
+  color: #fff;
+}
+
+.year-month-card.active .year-month-top small,
+.year-month-card.active .year-month-duration {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.year-month-card.active .year-month-meter {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.year-month-card.active .year-month-meter > i {
+  background: rgba(255, 255, 255, 0.74);
+}
+
+.year-month-card.active .year-month-state {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.year-month-card.active .year-month-state > i {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.year-month-card.active .year-month-state.drive > i {
+  background: rgba(var(--state-drive-rgb), 0.78);
+}
+
+.year-month-card.active .year-month-state.charge > i {
+  background: rgba(var(--state-charge-rgb), 0.82);
+}
+
+.year-month-card.active .year-month-state.park > i {
+  background: rgba(var(--state-park-rgb), 0.72);
 }
 
 .year-month-card.empty {
@@ -2161,12 +2290,6 @@ h2 {
   font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.year-month-states {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
 }
 
 .year-month-meter {
@@ -2351,13 +2474,55 @@ h2 {
 }
 
 @media (max-width: 639px) {
+  .page {
+    padding-top: 8px;
+  }
+
+  .view {
+    gap: 6px;
+  }
+
+  .view-head {
+    min-height: 28px;
+    align-items: center;
+  }
+
+  .view-head .eyebrow {
+    display: none;
+  }
+
+  .view-head h1 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.2;
+  }
+
+  .view-head .count-badge {
+    padding: 4px 8px;
+    color: var(--muted);
+    background: #e9eef3;
+    font-size: 9px;
+  }
+
+  .section-head h2 {
+    font-size: 14px;
+  }
+
+  .section-head > span {
+    font-size: 9px;
+  }
+
+  .card {
+    border-radius: 16px;
+  }
+
   .page.footprints-page {
     height: calc(100vh - 110px);
     height: calc(
       100dvh - 57px - env(safe-area-inset-top) - 53px -
         env(safe-area-inset-bottom)
     );
-    padding: 5px 12px 4px;
+    padding: 8px 16px 4px;
     overflow: hidden;
   }
 
@@ -2369,22 +2534,7 @@ h2 {
   }
 
   .footprints-view .view-head {
-    min-height: 24px;
     flex: none;
-  }
-
-  .footprints-view .view-head .eyebrow {
-    display: none;
-  }
-
-  .footprints-view .view-head h1 {
-    margin: 0;
-    font-size: 20px;
-  }
-
-  .footprints-view .count-badge {
-    padding: 4px 8px;
-    font-size: 9px;
   }
 
   .footprint-summary {
@@ -2394,10 +2544,13 @@ h2 {
   }
 
   .footprint-kpi {
-    min-height: 48px;
+    min-height: 54px;
     gap: 1px;
-    padding: 6px 7px;
-    border-radius: 11px;
+    padding: 5px 7px;
+    border-color: rgba(var(--footprint-accent-rgb), 0.12);
+    border-radius: 12px;
+    background:
+      linear-gradient(145deg, #ffffff, #f7fbf8);
   }
 
   .footprint-kpi::after {
@@ -2405,15 +2558,40 @@ h2 {
   }
 
   .footprint-kpi > span {
-    font-size: 7px;
+    padding-right: 20px;
+    font-size: 9px;
+    font-weight: 600;
   }
 
   .footprint-kpi strong {
-    font-size: 12px;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .footprint-kpi-icon {
+    top: 5px;
+    right: 5px;
+    width: 19px;
+    height: 19px;
+    border-radius: 6px;
+  }
+
+  .footprint-kpi-icon svg {
+    width: 12px;
+    height: 12px;
   }
 
   .footprint-kpi small {
-    font-size: 6px;
+    overflow: hidden;
+    color: var(--muted-2);
+    font-size: 7.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .footprint-map-card {
@@ -2431,11 +2609,11 @@ h2 {
   }
 
   .footprint-map-card .section-head h2 {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .footprint-map-card .section-head > span {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .footprint-map-body {
@@ -2467,11 +2645,11 @@ h2 {
   }
 
   .footprint-places-card .section-head h2 {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .footprint-places-card .section-head > span {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .footprint-places-card .province-list {
@@ -2519,16 +2697,17 @@ h2 {
   }
 
   .page.stats-page {
-    padding-top: 6px;
+    padding-top: 8px;
     padding-bottom: 0;
   }
 
   .stats-view {
-    gap: 4px;
+    gap: 6px;
   }
 
   .stats-view .view-head {
-    min-height: 25px;
+    min-height: 28px;
+    flex: none;
   }
 
   .stats-view .view-head .eyebrow {
@@ -2540,18 +2719,23 @@ h2 {
     font-size: 20px;
   }
 
-  .stats-view .count-badge {
-    padding: 4px 8px;
-    font-size: 9px;
+  .stats-head {
+    gap: 8px;
   }
 
-  .stats-head-actions {
-    gap: 4px;
+  .stats-head > div:first-child {
+    flex: none;
   }
 
   .stats-controls {
-    padding: 3px 4px;
-    border-radius: 12px;
+    min-width: 0;
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .stats-mode-switch {
@@ -2564,23 +2748,23 @@ h2 {
   .stats-mode-switch button {
     padding: 5px 10px;
     border-radius: 7px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .year-select {
     height: 28px;
     padding: 0 22px 0 8px;
     border-radius: 8px;
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .stats-view > .card {
-    padding: 10px 12px;
+    padding: 8px 10px;
     border-radius: 16px;
   }
 
   .stats-view .section-head h2 {
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .stats-view .section-head > span {
@@ -2588,174 +2772,218 @@ h2 {
   }
 
   .state-kpi-grid {
-    gap: 5px;
-    margin-top: 6px;
+    gap: 4px;
+    margin-top: 4px;
   }
 
   .state-kpi {
-    padding: 7px;
+    padding: 6px;
     border-radius: 10px;
   }
 
   .state-name {
     gap: 4px;
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .state-name i {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
   }
 
   .state-name em {
-    font-size: 6px;
+    font-size: 7px;
+    opacity: 0.8;
   }
 
   .state-kpi strong {
-    margin: 4px 0 2px;
-    font-size: 12px;
+    margin: 3px 0 2px;
+    font-size: 15px;
+    font-weight: 800;
   }
 
   .state-kpi small {
-    font-size: 7px;
+    font-size: 8px;
   }
 
   .state-share-bar {
     height: 4px;
-    margin-top: 6px;
+    margin-top: 4px;
   }
 
   .stats-summary-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 5px;
+    gap: 4px;
   }
 
   .stats-summary-grid .metric-card {
-    min-height: 48px;
+    min-height: 50px;
     justify-content: center;
-    gap: 2px;
-    padding: 6px 8px;
+    gap: 1px;
+    padding: 4px 7px;
     border-radius: 12px;
   }
 
   .stats-summary-grid .metric-card > span {
-    font-size: 7px;
+    font-size: 9px;
+    font-weight: 600;
   }
 
   .stats-summary-grid .metric-card strong {
-    font-size: 11px;
+    font-size: 14px;
     line-height: 1.2;
   }
 
   .stats-summary-grid .metric-card strong small {
-    font-size: 7px;
+    font-size: 8px;
+  }
+
+  .stats-mode-panel {
+    gap: 6px;
   }
 
   .metric-foot {
     -webkit-line-clamp: 1;
-    font-size: 6px;
+    font-size: 7.5px;
     line-height: 1.3;
   }
 
   .calendar-card {
-    padding: 9px 11px;
+    padding: 8px 10px;
   }
 
-  .stats-view > .calendar-card,
-  .stats-view > .year-overview-card {
+  .stats-mode-panel > .calendar-card,
+  .stats-mode-panel > .year-overview-card {
     display: flex;
     min-height: 0;
     flex: 1 1 auto;
     flex-direction: column;
   }
 
-  .stats-view > .calendar-card .calendar-grid {
+  .month-panel > .calendar-card .calendar-grid {
     flex: 1 1 auto;
-    align-content: space-between;
-    grid-auto-rows: 60px;
-    min-height: 375px;
+    align-content: stretch;
+    grid-auto-rows: minmax(58px, 1fr);
+    min-height: 0;
   }
 
-  .stats-view > .year-overview-card .year-month-grid {
+  .year-panel > .year-overview-card .year-month-grid {
     flex: 1 1 auto;
     align-content: stretch;
     grid-auto-rows: minmax(0, 1fr);
   }
 
-  .stats-view > .year-overview-card .year-month-card {
-    justify-content: center;
+  .year-panel > .year-overview-card .year-month-card {
+    justify-content: flex-start;
   }
 
-  .calendar-title .eyebrow {
+  .calendar-title .eyebrow,
+  .stats-panel-head .eyebrow {
     display: none;
   }
 
-  .calendar-title h2 {
-    font-size: 13px;
+  .calendar-title h2,
+  .stats-panel-head h2 {
+    font-size: 16px;
+  }
+
+  .stats-panel-head > span {
+    font-size: 9px;
   }
 
   .calendar-updating {
     padding: 2px 5px;
-    font-size: 7px;
+    font-size: 8px;
   }
 
   .calendar-toolbar {
     gap: 8px;
-    margin: 5px 0 3px;
+    margin: 3px 0 2px;
   }
 
   .calendar-toolbar strong {
-    min-width: 40px;
-    font-size: 9px;
+    min-width: 46px;
+    color: var(--stats-ink);
+    font-size: 12px;
   }
 
   .month-nav {
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-    font-size: 15px;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 18px;
   }
 
   .calendar-weekdays {
-    margin-bottom: 3px;
-    font-size: 7px;
+    margin-bottom: 2px;
+    font-size: 9px;
+    font-weight: 700;
   }
 
   .calendar-grid {
-    gap: 3px;
+    gap: 4px;
   }
 
   .calendar-blank,
   .calendar-day {
-    min-height: 43px;
+    height: auto;
+    min-height: 58px;
   }
 
   .calendar-day {
-    gap: 1px;
-    padding: 2px 1px;
-    border-radius: 7px;
+    gap: 0;
+    padding: 1px;
+    border-radius: 8px;
   }
 
   .calendar-day > span {
-    font-size: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
 
   .calendar-day small {
-    font-size: 6px;
+    font-size: 8px;
   }
 
-  .calendar-state-bars {
+  .calendar-state-bars,
+  .year-month-states {
     gap: 1px;
+    height: 44px;
+    margin-top: 0;
   }
 
-  .calendar-state-track {
-    height: 12px;
+  .calendar-state-track,
+  .year-month-state {
+    height: 14px;
+  }
+
+  .calendar-state-track > b,
+  .year-month-state > b {
+    padding: 0 3px;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 14px;
+  }
+
+  .calendar-state-track.drive,
+  .year-month-state.drive {
+    color: #2f5a3e;
+  }
+
+  .calendar-state-track.park,
+  .year-month-state.park {
+    color: #4f5966;
+  }
+
+  .calendar-day.today > span:first-child {
+    color: var(--stats-accent-strong);
   }
 
   .selected-day-panel {
-    gap: 3px;
-    margin-top: 5px;
-    padding: 6px 8px;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 7px 8px;
     border-radius: 9px;
   }
 
@@ -2766,19 +2994,22 @@ h2 {
   }
 
   .selected-day-top span {
-    font-size: 7px;
+    font-size: 9px;
+    font-weight: 700;
   }
 
   .selected-day-top strong {
-    font-size: 10px;
+    font-size: 14px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
   }
 
   .selected-day-top > small {
-    font-size: 7px;
+    font-size: 8px;
   }
 
   .selected-day-states {
-    gap: 3px;
+    gap: 4px;
   }
 
   .selected-day-state {
@@ -2786,16 +3017,18 @@ h2 {
     align-items: center;
     justify-content: space-between;
     gap: 3px;
-    padding: 4px 5px;
+    padding: 5px 6px;
     border-radius: 7px;
   }
 
   .selected-day-state-label {
-    font-size: 6px;
+    font-size: 8px;
   }
 
   .selected-day-state strong {
-    font-size: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
   }
 
   .selected-day-state small {
@@ -2804,20 +3037,73 @@ h2 {
 
   .calendar-legend {
     gap: 3px;
-    margin-top: 5px;
-    font-size: 7px;
+    margin-top: 4px;
+    font-size: 8px;
+  }
+
+  .day-drive-card {
+    height: 90px;
+    min-height: 90px;
+    flex: none;
+    gap: 3px;
+    overflow: hidden;
+    padding: 6px 10px;
+  }
+
+  .day-drive-card .section-head h2 {
+    font-size: 14px;
+  }
+
+  .day-drive-card .section-head > span {
+    font-size: 9px;
+  }
+
+  .day-drive-state {
+    min-height: 0;
+    flex: 1 1 auto;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+
+  .day-drive-strip {
+    min-height: 0;
+    flex: 1 1 auto;
+    padding: 0 1px 1px;
+  }
+
+  .day-drive-item {
+    min-width: 188px;
+    justify-content: center;
+    gap: 1px;
+    padding: 4px 7px;
+  }
+
+  .day-drive-top {
+    font-size: 10px;
+  }
+
+  .day-drive-top b {
+    font-size: 11px;
+  }
+
+  .day-drive-route {
+    font-size: 11px;
+  }
+
+  .day-drive-metrics {
+    font-size: 10px;
   }
 
   .year-month-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
-    margin-top: 6px;
+    gap: 4px;
+    margin-top: 4px;
   }
 
   .year-month-card {
     gap: 3px;
     padding: 6px;
-    border-radius: 9px;
+    border-radius: 8px;
   }
 
   .year-month-top > span {
@@ -2829,7 +3115,7 @@ h2 {
   }
 
   .year-month-card > strong {
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .year-month-meter,
@@ -2837,22 +3123,10 @@ h2 {
     display: none;
   }
 
-  .year-month-states {
-    display: grid;
-    gap: 2px;
-  }
-
-  .year-month-states .state-pill {
-    justify-content: flex-start;
-    padding: 2px 3px;
-    font-size: 6px;
-  }
 }
 
 @media (max-width: 639px) and (max-height: 800px) {
-  .stats-view .view-head,
-  .state-overview .section-head,
-  .calendar-title {
+  .state-overview .section-head {
     display: none;
   }
 

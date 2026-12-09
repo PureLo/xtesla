@@ -132,6 +132,14 @@ onUnmounted(() => {
 
 <template>
   <section class="view overview-view">
+    <header class="view-head">
+      <div>
+        <p class="eyebrow">VEHICLE STATUS</p>
+        <h1>车辆</h1>
+      </div>
+      <span v-if="status" class="count-badge">{{ statusLabel(status) }}</span>
+    </header>
+
     <div v-if="loading" class="state-card">
       <span class="spinner"></span>
       <p>正在读取车辆状态...</p>
@@ -147,14 +155,13 @@ onUnmounted(() => {
         <div class="hero-head">
           <div>
             <p class="eyebrow">当前车辆</p>
-            <h1>{{ status.vehicle.name || `Tesla Model ${status.vehicle.model}` }}</h1>
+            <h2>{{ status.vehicle.name || `Tesla Model ${status.vehicle.model}` }}</h2>
             <p class="vehicle-meta">
               Model {{ status.vehicle.model }}
               <span v-if="status.vehicle.marketing_name">· {{ status.vehicle.marketing_name }}</span>
               <span v-if="status.vehicle.vin_suffix">· VIN …{{ status.vehicle.vin_suffix }}</span>
             </p>
           </div>
-          <span class="status-chip">{{ statusLabel(status) }}</span>
         </div>
 
         <div class="hero-main">

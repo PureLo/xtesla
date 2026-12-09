@@ -24,12 +24,12 @@ import {
 type StatsMode = 'year' | 'month'
 type StateKind = 'drive' | 'charge' | 'park'
 
-interface StateStats {
-  drives: number
-  duration_min: number
-  charges: number
-  charge_duration_min: number
-  parked_duration_min: number
+interface SummaryCard {
+  key: string
+  label: string
+  value: string
+  unit?: string
+  foot: string
 }
 
 const now = new Date()
@@ -50,6 +50,10 @@ let vehicleID: number | null = null
 let requestVersion = 0
 let dayDrivesVersion = 0
 let fitFrame = 0
+let fitViewportKey = ''
+let stableFitScale = 1
+let lastFitMode: StatsMode | '' = ''
+let lastFitMonthKey = ''
 
 const yearOptions = computed(() => {
   const values = new Set<number>(calendar.value?.years ?? [])
@@ -123,6 +127,80 @@ const dailyAverageDistance = computed(() => {
 const maximumMonthDistance = computed(() =>
   Math.max(0, ...(calendar.value?.months.map((item) => item.distance_km) ?? [0])),
 )
+
+const summaryCards = computed<SummaryCard[]>(() => {
+  const data = calendar.value
+  if (!data) {
+    return []
+  }
+
+  if (viewMode.value === 'year') {
+    return [
+      {
+        key: 'distance',
+        label: '年度里程',
+        value: formatNumber(data.year_totals.distance_km, 0),
+        unit: 'km',
+        foot: `${activeMonthCount.value} 个月有行程`,
+      },
+      {
+        key: 'drives',
+        label: '年度行程',
+        value: String(data.year_totals.drives),
+        unit: '次',
+        foot: `月均 ${formatNumber(monthlyAverageTrips.value, 0)} 次`,
+      },
+      {
+        key: 'duration',
+        label: '年度时长',
+        value: String(Math.round(data.year_totals.duration_min / 60)),
+        unit: '小时',
+        foot: `月均 ${formatDuration(
+          data.year_totals.duration_min / Math.max(1, activeMonthCount.value),
+        )}`,
+      },
+      {
+        key: 'months',
+        label: '活跃月份',
+        value: String(activeMonthCount.value),
+        unit: '个月',
+        foot: '全年共 12 个月',
+      },
+    ]
+  }
+
+  return [
+    {
+      key: 'distance',
+      label: '本月里程',
+      value: formatNumber(data.month_totals.distance_km, 1),
+      unit: 'km',
+      foot: `${activeDayCount.value} 天有行程`,
+    },
+    {
+      key: 'drives',
+      label: '本月行程',
+      value: String(data.month_totals.drives),
+      unit: '次',
+      foot: `单日平均 ${formatNumber(averageTripsPerActiveDay.value, 1)} 次`,
+    },
+    {
+      key: 'duration',
+      label: '本月时长',
+      value: formatCompactDuration(data.month_totals.duration_min),
+      foot: `单次平均 ${formatDuration(
+        data.month_totals.duration_min / Math.max(1, data.month_totals.drives),
+      )}`,
+    },
+    {
+      key: 'average-distance',
+      label: '单次均里程',
+      value: formatNumber(averageTripDistance.value, 1),
+      unit: 'km',
+      foot: `日均 ${formatKm(dailyAverageDistance.value, 1)}`,
+    },
+  ]
+})
 
 const selectedDay = computed(
   () => calendar.value?.days.find((day) => day.date === selectedDate.value) ?? null,
@@ -296,10 +374,10 @@ function monthBarWidth(item: MonthStat): string {
   return `${Math.max(6, Math.min(100, ratio * 100))}%`
 }
 
-function stateShare(stats: StateStats, kind: StateKind): string {
-  const drive = Math.max(0, stats.duration_min)
-  const charge = Math.max(0, stats.charge_duration_min)
-  const park = Math.max(0, stats.parked_duration_min)
+function rangeShare(stats: StatsTotals | MonthStat, kind: StateKind): string {
+  const drive = Math.max(0, stats.drive_range_loss_km)
+  const charge = Math.max(0, stats.charge_range_gain_km)
+  const park = Math.max(0, stats.parked_range_loss_km)
   const total = drive + charge + park
   if (total === 0) {
     return '0%'
@@ -347,9 +425,9 @@ function scheduleViewportFit() {
     return
   }
 
-  element.style.removeProperty('zoom')
-  element.style.removeProperty('height')
   if (!window.matchMedia('(max-width: 639px)').matches) {
+    element.style.removeProperty('zoom')
+    element.style.removeProperty('height')
     return
   }
 
@@ -359,18 +437,44 @@ function scheduleViewportFit() {
       const viewBottom =
         tabbar?.getBoundingClientRect().top ?? window.innerHeight
       const available = viewBottom - element.getBoundingClientRect().top - 4
+      element.style.height = 'auto'
       const naturalHeight = element.scrollHeight
       if (available <= 0) {
+        element.style.removeProperty('height')
         return
       }
 
-      if (naturalHeight > available) {
-        const scale = Math.max(0.65, available / naturalHeight)
-        element.style.setProperty('zoom', scale.toFixed(4))
-        return
+      const viewportKey = `${available}:${window.innerWidth}`
+      if (viewportKey !== fitViewportKey) {
+        fitViewportKey = viewportKey
+        stableFitScale = 1
+        lastFitMode = ''
+        lastFitMonthKey = ''
       }
 
-      element.style.height = `${available}px`
+      const fitScale = Math.max(
+        0.65,
+        Math.min(1, available / Math.max(1, naturalHeight)),
+      )
+      const monthKey = `${year.value}-${month.value}`
+      const modeChanged = viewMode.value !== lastFitMode
+      const monthChanged =
+        viewMode.value === 'month' && monthKey !== lastFitMonthKey
+
+      if (!lastFitMode) {
+        stableFitScale = fitScale
+      } else if (monthChanged && !modeChanged) {
+        stableFitScale = fitScale
+      } else if (fitScale < stableFitScale - 0.004) {
+        stableFitScale = fitScale
+      }
+      lastFitMode = viewMode.value
+      lastFitMonthKey = monthKey
+
+      element.style.height = `${available / stableFitScale}px`
+      if (stableFitScale < 1) {
+        element.style.setProperty('zoom', stableFitScale.toFixed(4))
+      }
     })
   })
 }
@@ -425,36 +529,12 @@ onUnmounted(() => {
 
 <template>
   <section ref="statsView" class="view stats-view">
-    <header class="view-head">
+    <header class="view-head stats-head">
       <div>
         <p class="eyebrow">DRIVING INSIGHTS</p>
-        <h1>驾驶统计</h1>
+        <h1>统计</h1>
       </div>
-      <div v-if="calendar" class="stats-head-actions">
-        <span class="count-badge">
-          {{
-            viewMode === 'month'
-              ? `${calendar.year} 年 ${month} 月`
-              : `${calendar.year} 年`
-          }}
-        </span>
-      </div>
-    </header>
-
-    <div v-if="loading" class="state-card">
-      <span class="spinner"></span>
-      <p>正在汇总行程数据...</p>
-    </div>
-
-    <div v-else-if="error && !calendar" class="state-card error-state">
-      <p>{{ error }}</p>
-      <button class="button" type="button" @click="loadStats">重试</button>
-    </div>
-
-    <template v-else-if="calendar">
-      <p v-if="error" class="inline-error">{{ error }}</p>
-
-      <div class="stats-controls">
+      <div v-if="calendar" class="stats-controls">
         <div class="stats-mode-switch" role="tablist" aria-label="统计视图">
           <button
             type="button"
@@ -486,6 +566,20 @@ onUnmounted(() => {
           </option>
         </select>
       </div>
+    </header>
+
+    <div v-if="loading" class="state-card">
+      <span class="spinner"></span>
+      <p>正在汇总行程数据...</p>
+    </div>
+
+    <div v-else-if="error && !calendar" class="state-card error-state">
+      <p>{{ error }}</p>
+      <button class="button" type="button" @click="loadStats">重试</button>
+    </div>
+
+    <template v-else-if="calendar">
+      <p v-if="error" class="inline-error">{{ error }}</p>
 
       <article v-if="activeTotals" class="card state-overview">
         <div class="section-head">
@@ -526,140 +620,109 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="state-share-bar" aria-hidden="true">
-          <i class="drive" :style="{ width: stateShare(activeTotals, 'drive') }"></i>
+          <i class="drive" :style="{ width: rangeShare(activeTotals, 'drive') }"></i>
           <i
             class="charge"
-            :style="{ width: stateShare(activeTotals, 'charge') }"
+            :style="{ width: rangeShare(activeTotals, 'charge') }"
           ></i>
-          <i class="park" :style="{ width: stateShare(activeTotals, 'park') }"></i>
+          <i class="park" :style="{ width: rangeShare(activeTotals, 'park') }"></i>
         </div>
       </article>
 
-      <template v-if="viewMode === 'year'">
-        <div class="metric-grid stats-summary-grid">
-          <article class="metric-card card">
-            <span>年度里程</span>
-            <strong>{{ formatKm(calendar.year_totals.distance_km, 0) }}</strong>
-            <small class="metric-foot">{{ activeMonthCount }} 个月有行程</small>
-          </article>
-          <article class="metric-card card">
-            <span>年度行程</span>
-            <strong>
-              {{ calendar.year_totals.drives }}<small> 次</small>
-            </strong>
-            <small class="metric-foot">
-              月均 {{ formatNumber(monthlyAverageTrips, 0) }} 次
-            </small>
-          </article>
-          <article class="metric-card card">
-            <span>年度时长</span>
-            <strong>
-              {{ Math.round(calendar.year_totals.duration_min / 60) }}<small>
-                小时</small
-              >
-            </strong>
-            <small class="metric-foot">
-              月均
-              {{
-                formatDuration(
-                  calendar.year_totals.duration_min /
-                    Math.max(1, activeMonthCount),
-                )
-              }}
-            </small>
-          </article>
-          <article class="metric-card card">
-            <span>活跃月份</span>
-            <strong>{{ activeMonthCount }}<small> 个月</small></strong>
-            <small class="metric-foot">全年共 12 个月</small>
-          </article>
-        </div>
-
-        <article class="card year-overview-card">
-          <div class="section-head">
-            <h2>{{ calendar.year }} 年月度概览</h2>
-            <span>点击月份查看日历</span>
-          </div>
-          <div class="year-month-grid">
-            <button
-              v-for="item in calendar.months"
-              :key="item.month"
-              class="year-month-card"
-              :class="{
-                active: item.month === selectedMonthKey,
-                empty: item.drives === 0 && item.charges === 0,
-              }"
-              type="button"
-              :aria-label="`${item.month}，行 ${item.drives} 次，续航损耗 ${formatRangeDelta(item.drive_range_loss_km, 'loss')}，充 ${item.charges} 次，续航增加 ${formatRangeDelta(item.charge_range_gain_km, 'gain')}，停 ${formatCompactDuration(item.parked_duration_min)}，续航损耗 ${formatRangeDelta(item.parked_range_loss_km, 'loss')}，行驶 ${formatKm(item.distance_km)}`"
-              @click="openMonth(Number(item.month.slice(5)))"
-            >
-              <span class="year-month-top">
-                <span>{{ Number(item.month.slice(5)) }} 月</span>
-                <small>{{ item.drives }} 次</small>
-              </span>
-              <strong>{{ formatKm(item.distance_km, 1) }}</strong>
-              <span class="year-month-meter">
-                <i :style="{ width: monthBarWidth(item) }"></i>
-              </span>
-              <small class="year-month-duration">
-                行驶 {{ formatDuration(item.duration_min) }}
-              </small>
-              <span class="year-month-states">
-                <span class="state-pill drive">
-                  行 {{ formatRangeDelta(item.drive_range_loss_km, 'loss') }}
-                </span>
-                <span class="state-pill charge">
-                  充 {{ formatRangeDelta(item.charge_range_gain_km, 'gain') }}
-                </span>
-                <span class="state-pill park">
-                  停 {{ formatRangeDelta(item.parked_range_loss_km, 'loss') }}
-                </span>
-              </span>
-            </button>
-          </div>
+      <div class="metric-grid stats-summary-grid">
+        <article
+          v-for="card in summaryCards"
+          :key="card.key"
+          class="metric-card card"
+        >
+          <span>{{ card.label }}</span>
+          <strong>
+            {{ card.value }}<small v-if="card.unit"> {{ card.unit }}</small>
+          </strong>
+          <small class="metric-foot">{{ card.foot }}</small>
         </article>
-      </template>
+      </div>
 
-      <template v-else>
-        <div class="metric-grid stats-summary-grid">
-          <article class="metric-card card">
-            <span>本月里程</span>
-            <strong>{{ formatKm(calendar.month_totals.distance_km, 1) }}</strong>
-            <small class="metric-foot">{{ activeDayCount }} 天有行程</small>
-          </article>
-          <article class="metric-card card">
-            <span>本月行程</span>
-            <strong>
-              {{ calendar.month_totals.drives }}<small> 次</small>
-            </strong>
-            <small class="metric-foot">
-              单日平均 {{ formatNumber(averageTripsPerActiveDay, 1) }} 次
-            </small>
-          </article>
-          <article class="metric-card card">
-            <span>本月时长</span>
-            <strong>{{ formatDuration(calendar.month_totals.duration_min) }}</strong>
-            <small class="metric-foot">
-              单次平均
-              {{
-                formatDuration(
-                  calendar.month_totals.duration_min /
-                    Math.max(1, calendar.month_totals.drives),
-                )
-              }}
-            </small>
-          </article>
-          <article class="metric-card card">
-            <span>单次均里程</span>
-            <strong>{{ formatKm(averageTripDistance, 1) }}</strong>
-            <small class="metric-foot">
-              日均 {{ formatKm(dailyAverageDistance, 1) }}
-            </small>
-          </article>
-        </div>
+      <div class="stats-mode-body">
+        <Transition name="stats-swap" mode="out-in">
+          <div
+            v-if="viewMode === 'year'"
+            key="year"
+            class="stats-mode-panel year-panel"
+          >
+            <article class="card year-overview-card">
+              <div class="section-head stats-panel-head">
+                <div>
+                  <p class="eyebrow">YEARLY OVERVIEW</p>
+                  <h2>{{ calendar.year }} 年月度概览</h2>
+                </div>
+                <span>点击月份查看日历</span>
+              </div>
+              <div class="year-month-grid">
+                <button
+                  v-for="item in calendar.months"
+                  :key="item.month"
+                  class="year-month-card"
+                  :class="{
+                    active: item.month === selectedMonthKey,
+                    empty: item.drives === 0 && item.charges === 0,
+                  }"
+                  type="button"
+                  :aria-label="`${item.month}，行 ${item.drives} 次，续航损耗 ${formatRangeDelta(item.drive_range_loss_km, 'loss')}，充 ${item.charges} 次，续航增加 ${formatRangeDelta(item.charge_range_gain_km, 'gain')}，停 ${formatCompactDuration(item.parked_duration_min)}，续航损耗 ${formatRangeDelta(item.parked_range_loss_km, 'loss')}，行驶 ${formatKm(item.distance_km)}`"
+                  @click="openMonth(Number(item.month.slice(5)))"
+                >
+                  <span class="year-month-top">
+                    <span>{{ Number(item.month.slice(5)) }} 月</span>
+                    <small>{{ item.drives }} 次</small>
+                  </span>
+                  <strong>{{ formatKm(item.distance_km, 1) }}</strong>
+                  <span class="year-month-meter">
+                    <i :style="{ width: monthBarWidth(item) }"></i>
+                  </span>
+                  <small class="year-month-duration">
+                    行驶 {{ formatDuration(item.duration_min) }}
+                  </small>
+                  <span class="year-month-states">
+                    <span
+                      v-if="item.drive_range_loss_km > 0"
+                      class="year-month-state drive"
+                    >
+                      <i :style="{ width: rangeShare(item, 'drive') }"></i>
+                      <b>
+                        行 {{ formatRangeDelta(item.drive_range_loss_km, 'loss') }}
+                      </b>
+                    </span>
+                    <span v-else class="year-month-state placeholder"></span>
+                    <span
+                      v-if="item.charge_range_gain_km > 0"
+                      class="year-month-state charge"
+                    >
+                      <i :style="{ width: rangeShare(item, 'charge') }"></i>
+                      <b>
+                        充
+                        {{ formatRangeDelta(item.charge_range_gain_km, 'gain') }}
+                      </b>
+                    </span>
+                    <span v-else class="year-month-state placeholder"></span>
+                    <span
+                      v-if="item.parked_range_loss_km > 0"
+                      class="year-month-state park"
+                    >
+                      <i :style="{ width: rangeShare(item, 'park') }"></i>
+                      <b>
+                        停 {{ formatRangeDelta(item.parked_range_loss_km, 'loss') }}
+                      </b>
+                    </span>
+                    <span v-else class="year-month-state placeholder"></span>
+                  </span>
+                </button>
+              </div>
+            </article>
+          </div>
 
-        <article class="card calendar-card">
-          <div class="calendar-title">
+          <div v-else key="month" class="stats-mode-panel month-panel">
+            <article class="card calendar-card">
+          <div class="calendar-title stats-panel-head">
             <div>
               <p class="eyebrow">MONTHLY CALENDAR</p>
               <h2>{{ year }} 年 {{ month }} 月</h2>
@@ -751,57 +814,59 @@ onUnmounted(() => {
             </span>
             <span class="legend-note">条内为续航里程 km</span>
           </div>
-        </article>
+            </article>
 
-        <article class="card day-drive-card">
-          <div class="section-head">
-            <h2>当天行程</h2>
-            <span>
-              {{ selectedDayLabel }} · {{ dayDriveGroups.length }} 组 /
-              {{ dayDrivesTotal }} 段
-            </span>
-          </div>
-
-          <div v-if="dayDrivesLoading" class="day-drive-state">
-            <span class="spinner small"></span>
-            <span>正在读取行程...</span>
-          </div>
-          <div v-else-if="dayDrivesError" class="day-drive-state error">
-            {{ dayDrivesError }}
-          </div>
-          <p v-else-if="dayDrives.length === 0" class="day-drive-state">
-            当天暂无行程
-          </p>
-          <div v-else class="day-drive-strip">
-            <RouterLink
-              v-for="group in dayDriveGroups"
-              :key="group.key"
-              class="day-drive-item"
-              :to="`/drives/${group.start.id}`"
-            >
-              <span class="day-drive-top">
-                <b>
-                  #{{ group.start.id
-                  }}<template v-if="group.merged">–{{ group.end.id }}</template>
-                </b>
+            <article class="card day-drive-card">
+              <div class="section-head">
+                <h2>当天行程</h2>
                 <span>
-                  <template v-if="group.merged">
-                    {{ group.drives.length }} 段 ·
-                  </template>
-                  {{ formatTime(group.start.start_date) }}
+                  {{ selectedDayLabel }} · {{ dayDriveGroups.length }} 组 /
+                  {{ dayDrivesTotal }} 段
                 </span>
-              </span>
-              <span class="day-drive-route">
-                {{ driveStartLabel(group.start) }} → {{ driveEndLabel(group.end) }}
-              </span>
-              <span class="day-drive-metrics">
-                {{ formatKm(group.distanceKm) }} ·
-                {{ formatDuration(group.durationMin) }}
-              </span>
-            </RouterLink>
+              </div>
+
+              <div v-if="dayDrivesLoading" class="day-drive-state">
+                <span class="spinner small"></span>
+                <span>正在读取行程...</span>
+              </div>
+              <div v-else-if="dayDrivesError" class="day-drive-state error">
+                {{ dayDrivesError }}
+              </div>
+              <p v-else-if="dayDrives.length === 0" class="day-drive-state">
+                当天暂无行程
+              </p>
+              <div v-else class="day-drive-strip">
+                <RouterLink
+                  v-for="group in dayDriveGroups"
+                  :key="group.key"
+                  class="day-drive-item"
+                  :to="`/drives/${group.start.id}`"
+                >
+                  <span class="day-drive-top">
+                    <b>
+                      #{{ group.start.id
+                      }}<template v-if="group.merged">–{{ group.end.id }}</template>
+                    </b>
+                    <span>
+                      <template v-if="group.merged">
+                        {{ group.drives.length }} 段 ·
+                      </template>
+                      {{ formatTime(group.start.start_date) }}
+                    </span>
+                  </span>
+                  <span class="day-drive-route">
+                    {{ driveStartLabel(group.start) }} → {{ driveEndLabel(group.end) }}
+                  </span>
+                  <span class="day-drive-metrics">
+                    {{ formatKm(group.distanceKm) }} ·
+                    {{ formatDuration(group.durationMin) }}
+                  </span>
+                </RouterLink>
+              </div>
+            </article>
           </div>
-        </article>
-      </template>
+        </Transition>
+      </div>
     </template>
   </section>
 </template>

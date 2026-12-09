@@ -36,15 +36,20 @@ const isFootprints = computed(() => route.path === '/footprints')
       </div>
     </header>
 
-    <main
-      class="page"
-      :class="{
-        'stats-page': isStats,
-        'footprints-page': isFootprints,
-      }"
-    >
-      <RouterView />
-    </main>
+    <RouterView v-slot="{ Component, route: viewRoute }">
+      <Transition name="page-swap" mode="out-in">
+        <main
+          :key="viewRoute.fullPath"
+          class="page"
+          :class="{
+            'stats-page': viewRoute.path === '/stats',
+            'footprints-page': viewRoute.path === '/footprints',
+          }"
+        >
+          <component :is="Component" />
+        </main>
+      </Transition>
+    </RouterView>
 
     <nav class="tabbar" aria-label="主导航">
       <RouterLink

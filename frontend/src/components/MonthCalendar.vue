@@ -162,15 +162,17 @@ function placeholderCount(stats: CalendarDay | null): number {
 function formatRange(
   value: number | null | undefined,
   kind: 'drive' | 'charge' | 'park',
+  withUnit = true,
 ): string {
   const amount = Math.max(0, value ?? 0)
   const label = kind === 'drive' ? '行' : kind === 'charge' ? '充' : '停'
+  const unit = withUnit ? 'km' : ''
   if (amount === 0) {
-    return `${label}0km`
+    return `${label}0${unit}`
   }
   const sign = kind === 'charge' ? '+' : '−'
   const digits = amount < 10 ? 1 : 0
-  return `${label}${sign}${formatNumber(amount, digits)}km`
+  return `${label}${sign}${formatNumber(amount, digits)}${unit}`
 }
 </script>
 
@@ -223,7 +225,7 @@ function formatRange(
           >
             <i :style="{ width: stateRangeShare(cell.stat, 'drive') }"></i>
             <b>{{
-              formatRange(cell.stat?.drive_range_loss_km, 'drive')
+              formatRange(cell.stat?.drive_range_loss_km, 'drive', false)
             }}</b>
           </span>
           <span
@@ -232,7 +234,7 @@ function formatRange(
           >
             <i :style="{ width: stateRangeShare(cell.stat, 'charge') }"></i>
             <b>{{
-              formatRange(cell.stat?.charge_range_gain_km, 'charge')
+              formatRange(cell.stat?.charge_range_gain_km, 'charge', false)
             }}</b>
           </span>
           <span
@@ -241,7 +243,7 @@ function formatRange(
           >
             <i :style="{ width: stateRangeShare(cell.stat, 'park') }"></i>
             <b>{{
-              formatRange(cell.stat?.parked_range_loss_km, 'park')
+              formatRange(cell.stat?.parked_range_loss_km, 'park', false)
             }}</b>
           </span>
           <span

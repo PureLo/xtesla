@@ -277,7 +277,7 @@ onMounted(loadFirstPage)
     <header class="view-head">
       <div>
         <p class="eyebrow">DRIVING LOG</p>
-        <h1>行程记录</h1>
+        <h1>行程</h1>
       </div>
       <span v-if="total" class="count-badge">{{ countLabel }} 条</span>
     </header>
