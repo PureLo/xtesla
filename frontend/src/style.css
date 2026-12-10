@@ -3795,6 +3795,42 @@ h2 {
   white-space: nowrap;
 }
 
+.charge-mode-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.charge-mode-switch {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(48px, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #e9eef3;
+}
+
+.charge-mode-switch button {
+  min-height: 26px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  transition:
+    color 0.18s ease,
+    background 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.charge-mode-switch button.active {
+  color: var(--cool-strong);
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(18, 24, 38, 0.08);
+}
+
 .range-custom {
   display: flex;
   align-items: flex-end;
@@ -5334,15 +5370,18 @@ h2 {
     font-size: 8px;
   }
 
+  .drives-view .range-toolbar,
   .charges-view .range-toolbar {
     flex-wrap: wrap;
     gap: 6px 8px;
   }
 
+  .drives-view .range-tabs,
   .charges-view .range-tabs {
     flex-basis: 100%;
   }
 
+  .drives-view .range-tabs button,
   .charges-view .range-tabs button,
   .sentry-view .range-tabs button {
     min-height: 44px;
@@ -5351,31 +5390,45 @@ h2 {
     font-size: 12px;
   }
 
+  .drives-view .range-meta,
   .charges-view .range-meta {
-    width: 100%;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
     color: var(--muted);
     font-size: 11px;
-    text-align: right;
+    text-overflow: ellipsis;
   }
 
+  .charges-view .charge-mode-switch button {
+    min-height: 44px;
+    padding: 10px 13px;
+    font-size: 12px;
+  }
+
+  .drives-view .range-stat,
   .charges-view .range-stat {
     min-height: 64px;
     gap: 2px;
     padding: 7px 8px;
   }
 
+  .drives-view .range-stat > span,
   .charges-view .range-stat > span {
     font-size: 9.5px;
   }
 
+  .drives-view .range-stat strong,
   .charges-view .range-stat strong {
     font-size: 16px;
   }
 
+  .drives-view .range-stat strong small,
   .charges-view .range-stat strong small {
     font-size: 8.5px;
   }
 
+  .drives-view .range-stat-foot,
   .charges-view .range-stat-foot {
     display: none;
   }

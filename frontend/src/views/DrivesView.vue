@@ -103,15 +103,12 @@ const rangeLabel = computed(() => {
 
 const stats = computed(() => {
   const count = total.value
-  const averageDistance = count > 0 ? totalDistanceKm.value / count : 0
-  const averageDuration = count > 0 ? totalDurationMin.value / count : 0
   return [
     {
       key: 'drives',
       label: '行程次数',
       value: String(count),
       unit: '次',
-      foot: `${activeDays.value} 天有行程`,
     },
     {
       key: 'distance',
@@ -121,20 +118,17 @@ const stats = computed(() => {
         totalDistanceKm.value >= 100 ? 0 : 1,
       ),
       unit: 'km',
-      foot: `单次均 ${formatNumber(averageDistance, 1)} km`,
     },
     {
       key: 'duration',
       label: '行驶时长',
       value: formatCompactDuration(totalDurationMin.value),
-      foot: `单次均 ${formatCompactDuration(averageDuration)}`,
     },
     {
       key: 'active-days',
       label: '活跃天数',
       value: String(activeDays.value),
       unit: '天',
-      foot: `共 ${count} 条`,
     },
   ]
 })

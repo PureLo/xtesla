@@ -37,6 +37,7 @@ const CHARGE_PAGE_CACHE_TTL = 2 * 60 * 1000
 const CHARGE_PAGE_STALE_TTL = 15 * 60 * 1000
 const CHARGE_MAP_CACHE_TTL = 5 * 60 * 1000
 type RangeMode = RangeValue | 'date'
+type ChargeViewMode = 'list' | 'map'
 const customRange = defaultCustomRange()
 const LocationMap = defineAsyncComponent(
   () => import('../components/LocationMap.vue'),
@@ -61,6 +62,8 @@ const chargeMap = ref<ChargeMapPlace[]>([])
 const chargeMapTruncated = ref(false)
 const chargeMapLoading = ref(false)
 const chargeMapError = ref('')
+const viewMode = ref<ChargeViewMode>('list')
+const chargeMapRangeKey = ref('')
 const rangeMode = ref<RangeMode>(initialDate ? 'date' : DEFAULT_RANGE)
 const dateFilter = ref(initialDate)
 const customStart = ref(customRange.start)
@@ -224,6 +227,7 @@ async function loadChargeMap(start: string, end: string) {
     return
   }
   const version = ++chargeMapVersion
+  chargeMapRangeKey.value = `${start}:${end}`
   chargeMap.value = []
   chargeMapTruncated.value = false
   chargeMapError.value = ''
@@ -256,6 +260,28 @@ async function loadChargeMap(start: string, end: string) {
   }
 }
 
+function ensureChargeMap() {
+  if (!vehicleID) {
+    return
+  }
+  const range = filterRange.value
+  const key = `${range.start}:${range.end}`
+  if (chargeMapRangeKey.value === key && !chargeMapError.value) {
+    return
+  }
+  void loadChargeMap(range.start, range.end)
+}
+
+function setViewMode(mode: ChargeViewMode) {
+  if (viewMode.value === mode) {
+    return
+  }
+  viewMode.value = mode
+  if (mode === 'map') {
+    ensureChargeMap()
+  }
+}
+
 function applyPage(page: ChargePage, replace: boolean) {
   if (replace) {
     charges.value = page.items
@@ -279,7 +305,15 @@ async function loadPage(reset: boolean, initial = false) {
   const version = ++requestVersion
   const range = filterRange.value
   if (reset) {
-    void loadChargeMap(range.start, range.end)
+    chargeMapVersion += 1
+    chargeMapRangeKey.value = ''
+    chargeMap.value = []
+    chargeMapTruncated.value = false
+    chargeMapError.value = ''
+    chargeMapLoading.value = false
+    if (viewMode.value === 'map') {
+      ensureChargeMap()
+    }
   }
   if (initial) {
     initialLoading.value = true
@@ -432,8 +466,35 @@ onMounted(initialLoad)
       :class="{ refreshing, 'async-reveal': !refreshing }"
     />
 
+    <div v-if="!error || charges.length" class="charge-mode-bar">
+      <div
+        class="charge-mode-switch"
+        role="tablist"
+        aria-label="充电展示方式"
+      >
+        <button
+          type="button"
+          role="tab"
+          :class="{ active: viewMode === 'list' }"
+          :aria-selected="viewMode === 'list'"
+          @click="setViewMode('list')"
+        >
+          列表
+        </button>
+        <button
+          type="button"
+          role="tab"
+          :class="{ active: viewMode === 'map' }"
+          :aria-selected="viewMode === 'map'"
+          @click="setViewMode('map')"
+        >
+          地图
+        </button>
+      </div>
+    </div>
+
     <article
-      v-if="!error || charges.length"
+      v-if="viewMode === 'map' && (!error || charges.length)"
       class="card charge-map-card async-reveal"
     >
       <div class="section-head">
@@ -495,89 +556,96 @@ onMounted(initialLoad)
       </p>
     </article>
 
-    <ListSkeleton v-if="initialLoading" kind="charge" :count="3" />
+    <template v-else-if="viewMode === 'list'">
+      <ListSkeleton v-if="initialLoading" kind="charge" :count="3" />
 
-    <div v-else-if="error && charges.length === 0" class="state-card error-state">
+      <div v-else-if="error && charges.length === 0" class="state-card error-state">
+        <p>{{ error }}</p>
+        <button class="button" type="button" @click="initialLoad">重试</button>
+      </div>
+
+      <template v-else>
+        <p v-if="error" class="inline-error">{{ error }}</p>
+
+        <div class="charge-list async-reveal">
+          <article
+            v-for="charge in charges"
+            :key="charge.id"
+            class="charge-card card"
+            :class="{ ongoing: charge.ongoing }"
+          >
+            <RouterLink
+              class="charge-card-hit"
+              :to="`/charges/${charge.id}`"
+              :aria-label="`查看充电 #${charge.id} 详情`"
+            >
+              <div class="charge-head">
+                <div class="charge-copy">
+                  <p class="charge-date">
+                    <span>#{{ charge.id }}</span>
+                    <span>{{ formatDateTime(charge.start_date) }}</span>
+                    <span
+                      class="charge-type"
+                      :class="charge.charger_type || 'unknown'"
+                    >
+                      {{ chargeTypeLabel(charge.charger_type) }}
+                    </span>
+                    <span v-if="charge.ongoing" class="charge-live">充电中</span>
+                  </p>
+                  <div
+                    class="charge-place-row"
+                    :class="charge.charger_type || 'unknown'"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" />
+                      <circle cx="12" cy="10" r="2.2" />
+                    </svg>
+                    <span
+                      class="charge-place"
+                      :title="chargePlaceDetail(charge)"
+                    >
+                      {{ chargePlaceName(charge) }}
+                    </span>
+                  </div>
+                </div>
+                <span class="chevron">›</span>
+              </div>
+              <div class="charge-metrics">
+                <div>
+                  <span>充电量</span>
+                  <strong>{{ formatKWh(charge.energy_added_kwh) }}</strong>
+                </div>
+                <div>
+                  <span>时长</span>
+                  <strong>{{ formatCompactDuration(charge.duration_min) }}</strong>
+                </div>
+                <div>
+                  <span>电量</span>
+                  <strong>{{ chargeLevelLabel(charge) }}</strong>
+                </div>
+              </div>
+            </RouterLink>
+          </article>
+
+          <p v-if="charges.length === 0" class="state-card">
+            {{ rangeLabel }} 暂无充电记录
+          </p>
+          <button
+            v-if="hasMore"
+            class="button load-more"
+            type="button"
+            :disabled="loadingMore"
+            @click="loadMore"
+          >
+            {{ loadingMore ? '加载中...' : '加载更多' }}
+          </button>
+        </div>
+      </template>
+    </template>
+
+    <div v-else class="state-card error-state">
       <p>{{ error }}</p>
       <button class="button" type="button" @click="initialLoad">重试</button>
     </div>
-
-    <template v-else>
-      <p v-if="error" class="inline-error">{{ error }}</p>
-
-      <div class="charge-list async-reveal">
-        <article
-          v-for="charge in charges"
-          :key="charge.id"
-          class="charge-card card"
-          :class="{ ongoing: charge.ongoing }"
-        >
-          <RouterLink
-            class="charge-card-hit"
-            :to="`/charges/${charge.id}`"
-            :aria-label="`查看充电 #${charge.id} 详情`"
-          >
-            <div class="charge-head">
-              <div class="charge-copy">
-                <p class="charge-date">
-                  <span>#{{ charge.id }}</span>
-                  <span>{{ formatDateTime(charge.start_date) }}</span>
-                  <span
-                    class="charge-type"
-                    :class="charge.charger_type || 'unknown'"
-                  >
-                    {{ chargeTypeLabel(charge.charger_type) }}
-                  </span>
-                  <span v-if="charge.ongoing" class="charge-live">充电中</span>
-                </p>
-                <div
-                  class="charge-place-row"
-                  :class="charge.charger_type || 'unknown'"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" />
-                    <circle cx="12" cy="10" r="2.2" />
-                  </svg>
-                  <span
-                    class="charge-place"
-                    :title="chargePlaceDetail(charge)"
-                  >
-                    {{ chargePlaceName(charge) }}
-                  </span>
-                </div>
-              </div>
-              <span class="chevron">›</span>
-            </div>
-            <div class="charge-metrics">
-              <div>
-                <span>充电量</span>
-                <strong>{{ formatKWh(charge.energy_added_kwh) }}</strong>
-              </div>
-              <div>
-                <span>时长</span>
-                <strong>{{ formatCompactDuration(charge.duration_min) }}</strong>
-              </div>
-              <div>
-                <span>电量</span>
-                <strong>{{ chargeLevelLabel(charge) }}</strong>
-              </div>
-            </div>
-          </RouterLink>
-        </article>
-
-        <p v-if="charges.length === 0" class="state-card">
-          {{ rangeLabel }} 暂无充电记录
-        </p>
-        <button
-          v-if="hasMore"
-          class="button load-more"
-          type="button"
-          :disabled="loadingMore"
-          @click="loadMore"
-        >
-          {{ loadingMore ? '加载中...' : '加载更多' }}
-        </button>
-      </div>
-    </template>
   </section>
 </template>
