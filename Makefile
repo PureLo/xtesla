@@ -1,4 +1,7 @@
-.PHONY: build-local up down logs config test build
+.PHONY: build-local up up-build down down-build logs logs-build config config-build test build
+
+COMPOSE = docker compose -f docker-compose.yml
+COMPOSE_BUILD = $(COMPOSE) -f docker-compose.build.yml
 
 build-local:
 	cd frontend && npm ci && npm run build
@@ -6,16 +9,28 @@ build-local:
 	cd backend && CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o ../build/xtesla ./cmd/server
 
 up: build-local
-	docker compose -f docker-compose.mobile-web.yml up -d --build
+	$(COMPOSE) up -d --build
+
+up-build:
+	$(COMPOSE_BUILD) up -d --build
 
 down:
-	docker compose -f docker-compose.mobile-web.yml down
+	$(COMPOSE) down --remove-orphans
+
+down-build:
+	$(COMPOSE_BUILD) down --remove-orphans
 
 logs:
-	docker compose -f docker-compose.mobile-web.yml logs -f --tail=100
+	$(COMPOSE) logs -f --tail=100
+
+logs-build:
+	$(COMPOSE_BUILD) logs -f --tail=100
 
 config:
-	docker compose -f docker-compose.mobile-web.yml config
+	$(COMPOSE) config
+
+config-build:
+	$(COMPOSE_BUILD) config
 
 test:
 	cd backend && go test ./...

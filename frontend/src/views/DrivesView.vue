@@ -1,101 +1,157 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
-import LocationMap from '../components/LocationMap.vue'
-import MonthCalendar from '../components/MonthCalendar.vue'
+import { readCacheStale, writeCache } from '../cache'
+import ListSkeleton from '../components/ListSkeleton.vue'
+import RangeCustom from '../components/RangeCustom.vue'
+import RangeStats from '../components/RangeStats.vue'
+import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
+import RangeTabs from '../components/RangeTabs.vue'
 import { groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
+import {
+  DEFAULT_RANGE,
+  RANGE_OPTIONS,
+  addDays,
+  defaultCustomRange,
+  formatRangeDate,
+  localDateKey,
+  normalizeDateRange,
+} from '../range'
+import type { RangeValue } from '../range'
 import { usePageLoading } from '../refresh'
-import type { CalendarStats, DriveSummary, TrackRange } from '../types'
+import type { DrivePage, DriveSummary, TrackRange } from '../types'
+import { loadPrimaryVehicle } from '../vehicles'
 import {
   driveEndLabel,
   driveEndName,
   driveStartLabel,
   driveStartName,
+  formatCompactDuration,
   formatDateTime,
   formatDuration,
   formatKm,
+  formatNumber,
 } from '../utils'
 
 const PAGE_SIZE = 20
-type FilterMode = 'today' | 'week7' | 'month' | 'date'
+const DRIVE_PAGE_CACHE_TTL = 2 * 60 * 1000
+const DRIVE_PAGE_STALE_TTL = 15 * 60 * 1000
+type FilterMode = RangeValue
+const customRange = defaultCustomRange()
+const LocationMap = defineAsyncComponent(
+  () => import('../components/LocationMap.vue'),
+)
 
-const loading = ref(true)
+const initialLoading = ref(true)
+const refreshing = ref(false)
+const loadingMore = ref(false)
 const error = ref('')
 const drives = ref<DriveSummary[]>([])
 const total = ref(0)
 const totalDistanceKm = ref(0)
+const totalDurationMin = ref(0)
+const activeDays = ref(0)
 const hasMore = ref(false)
-const filterMode = ref<FilterMode>('today')
-const todayKey = localDateKey(new Date())
-const rangeStart = ref(todayKey)
-const rangeEnd = ref(todayKey)
-const awaitingRangeEnd = ref(false)
-const filterYear = ref(new Date().getFullYear())
-const filterMonth = ref(new Date().getMonth() + 1)
-const filterCalendar = ref<CalendarStats | null>(null)
-const filterCalendarLoading = ref(false)
+const filterMode = ref<FilterMode>(DEFAULT_RANGE)
+const customStart = ref(customRange.start)
+const customEnd = ref(customRange.end)
 const rangeTracks = ref<TrackRange | null>(null)
-const tracksLoading = ref(false)
+const tracksLoading = ref(true)
 const tracksError = ref('')
 let vehicleID: number | null = null
 let requestVersion = 0
-let calendarVersion = 0
 let tracksVersion = 0
-
-function localDateKey(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
-}
-
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date)
-  result.setDate(result.getDate() + days)
-  return result
-}
-
-function formatRangeDate(value: string): string {
-  const [, monthValue, dayValue] = value.split('-')
-  return `${Number(monthValue)} 月 ${Number(dayValue)} 日`
-}
 
 const filterRange = computed(() => {
   const today = new Date()
-  if (filterMode.value === 'date') {
-    return {
-      start: rangeStart.value <= rangeEnd.value ? rangeStart.value : rangeEnd.value,
-      end: rangeStart.value <= rangeEnd.value ? rangeEnd.value : rangeStart.value,
-    }
+  if (filterMode.value === 'custom') {
+    return normalizeDateRange(customStart.value, customEnd.value)
   }
-  if (filterMode.value === 'today') {
-    return { start: localDateKey(today), end: localDateKey(today) }
-  }
-  if (filterMode.value === 'month') {
-    return {
-      start: localDateKey(new Date(today.getFullYear(), today.getMonth(), 1)),
-      end: localDateKey(today),
-    }
-  }
+  const offset =
+    filterMode.value === 'today' ? 0 : filterMode.value === '7' ? -6 : -29
   return {
-    start: localDateKey(addDays(today, -6)),
+    start: localDateKey(addDays(today, offset)),
     end: localDateKey(today),
   }
 })
 
-const rangeLabel = computed(() => {
-  const { start, end } = filterRange.value
-  return start === end
-    ? formatRangeDate(start)
-    : `${formatRangeDate(start)} - ${formatRangeDate(end)}`
+const trackRange = computed(() => {
+  const range = filterRange.value
+  if (range.start) {
+    return range
+  }
+  return {
+    start: '2000-01-01',
+    end: localDateKey(new Date()),
+  }
 })
 
-const countLabel = computed(() =>
-  total.value > PAGE_SIZE ? `${PAGE_SIZE} / ${total.value}` : String(total.value),
-)
+const rangeLabel = computed(() => {
+  if (filterMode.value === 'today') {
+    return '今天'
+  }
+  if (filterMode.value === '7') {
+    return '近 7 天'
+  }
+  if (filterMode.value === '30') {
+    return '近 30 天'
+  }
+  return `${formatRangeDate(customStart.value)} - ${formatRangeDate(customEnd.value)}`
+})
+
+const stats = computed(() => {
+  const count = total.value
+  const averageDistance = count > 0 ? totalDistanceKm.value / count : 0
+  const averageDuration = count > 0 ? totalDurationMin.value / count : 0
+  return [
+    {
+      key: 'drives',
+      label: '行程次数',
+      value: String(count),
+      unit: '次',
+      foot: `${activeDays.value} 天有行程`,
+    },
+    {
+      key: 'distance',
+      label: '行驶里程',
+      value: formatNumber(
+        totalDistanceKm.value,
+        totalDistanceKm.value >= 100 ? 0 : 1,
+      ),
+      unit: 'km',
+      foot: `单次均 ${formatNumber(averageDistance, 1)} km`,
+    },
+    {
+      key: 'duration',
+      label: '行驶时长',
+      value: formatCompactDuration(totalDurationMin.value),
+      foot: `单次均 ${formatCompactDuration(averageDuration)}`,
+    },
+    {
+      key: 'active-days',
+      label: '活跃天数',
+      value: String(activeDays.value),
+      unit: '天',
+      foot: `共 ${count} 条`,
+    },
+  ]
+})
+
+function cacheKey(id: number, start: string, end: string): string {
+  return `xtesla:cache:drives:v2:${id}:${start}:${end}:${PAGE_SIZE}`
+}
+
+function applyPage(page: DrivePage) {
+  drives.value = page.items
+  void enrichDriveAddresses(drives.value)
+  total.value = page.total
+  totalDistanceKm.value = page.total_distance_km
+  totalDurationMin.value = page.total_duration_min
+  activeDays.value = page.active_days
+  hasMore.value = page.has_more
+}
 
 const displayGroups = computed(() => groupShortDrives(drives.value))
 const mergedTripCount = computed(() =>
@@ -117,29 +173,33 @@ const trackPaths = computed(
 )
 const trackStart = computed(() => trackPaths.value[0]?.[0] ?? null)
 
-async function loadFirstPage() {
+async function loadFirstPage(initial = false) {
   const version = ++requestVersion
   error.value = ''
-  loading.value = true
-  drives.value = []
-  total.value = 0
-  totalDistanceKm.value = 0
-  hasMore.value = false
+  if (initial) {
+    initialLoading.value = true
+  } else {
+    refreshing.value = true
+  }
   try {
-    const vehicles = await api.vehicles()
+    const vehicle = await loadPrimaryVehicle()
     if (version !== requestVersion) {
       return
     }
-    if (vehicles.length === 0) {
+    if (!vehicle) {
       error.value = 'TeslaMate 中还没有车辆数据'
+      tracksLoading.value = false
       return
     }
-    vehicleID = vehicles[0].id
-    if (filterMode.value === 'date') {
-      ensureFilterCalendar()
-    }
+    vehicleID = vehicle.id
     void loadTracks()
     const range = filterRange.value
+    const key = cacheKey(vehicleID, range.start, range.end)
+    const cached = readCacheStale<DrivePage>(key, DRIVE_PAGE_STALE_TTL)
+    if (cached) {
+      applyPage(cached)
+      initialLoading.value = false
+    }
     const page = await api.drives(
       vehicleID,
       PAGE_SIZE,
@@ -150,19 +210,60 @@ async function loadFirstPage() {
     if (version !== requestVersion) {
       return
     }
-    drives.value = page.items
+    applyPage(page)
+    writeCache(key, page, DRIVE_PAGE_CACHE_TTL)
+  } catch (loadError) {
+    if (version === requestVersion) {
+      error.value = loadError instanceof Error ? loadError.message : '加载失败'
+      if (!vehicleID) {
+        tracksLoading.value = false
+      }
+    }
+  } finally {
+    if (version === requestVersion) {
+      initialLoading.value = false
+      refreshing.value = false
+    }
+  }
+}
+
+async function loadMore() {
+  if (
+    !vehicleID ||
+    loadingMore.value ||
+    refreshing.value ||
+    !hasMore.value
+  ) {
+    return
+  }
+  const version = requestVersion
+  loadingMore.value = true
+  error.value = ''
+  try {
+    const range = filterRange.value
+    const page = await api.drives(
+      vehicleID,
+      PAGE_SIZE,
+      drives.value.length,
+      range.start,
+      range.end,
+    )
+    if (version !== requestVersion) {
+      return
+    }
+    drives.value.push(...page.items)
     void enrichDriveAddresses(drives.value)
     total.value = page.total
     totalDistanceKm.value = page.total_distance_km
+    totalDurationMin.value = page.total_duration_min
+    activeDays.value = page.active_days
     hasMore.value = page.has_more
   } catch (loadError) {
     if (version === requestVersion) {
       error.value = loadError instanceof Error ? loadError.message : '加载失败'
     }
   } finally {
-    if (version === requestVersion) {
-      loading.value = false
-    }
+    loadingMore.value = false
   }
 }
 
@@ -174,7 +275,7 @@ async function loadTracks() {
     return
   }
   const version = ++tracksVersion
-  const range = filterRange.value
+  const range = trackRange.value
   tracksLoading.value = true
   tracksError.value = ''
   try {
@@ -195,168 +296,65 @@ async function loadTracks() {
   }
 }
 
-async function loadFilterCalendar(
-  targetYear: number,
-  targetMonth: number,
-) {
-  if (!vehicleID) {
+function setFilterMode(mode: string) {
+  if (!RANGE_OPTIONS.some((range) => range.value === mode)) {
     return
   }
-  const version = ++calendarVersion
-  filterCalendarLoading.value = true
-  try {
-    const result = await api.calendar(vehicleID, targetYear, targetMonth)
-    if (version !== calendarVersion) {
-      return
-    }
-    filterCalendar.value = result
-    filterYear.value = result.year
-    filterMonth.value = result.month
-  } catch (loadError) {
-    if (version === calendarVersion) {
-      error.value =
-        loadError instanceof Error ? loadError.message : '日历加载失败'
-    }
-  } finally {
-    if (version === calendarVersion) {
-      filterCalendarLoading.value = false
-    }
-  }
-}
-
-function ensureFilterCalendar() {
-  if (!vehicleID) {
+  if (filterMode.value === mode) {
     return
   }
-  if (
-    filterCalendar.value?.year === filterYear.value &&
-    filterCalendar.value?.month === filterMonth.value
-  ) {
-    return
-  }
-  void loadFilterCalendar(filterYear.value, filterMonth.value)
-}
-
-function setFilterMode(mode: FilterMode) {
-  filterMode.value = mode
-  if (mode === 'date') {
-    ensureFilterCalendar()
-  }
+  filterMode.value = mode as FilterMode
   void loadFirstPage()
 }
 
-function onCalendarSelect(date: string) {
-  filterMode.value = 'date'
-  if (!awaitingRangeEnd.value) {
-    rangeStart.value = date
-    rangeEnd.value = date
-    awaitingRangeEnd.value = true
-  } else {
-    if (date < rangeStart.value) {
-      rangeEnd.value = rangeStart.value
-      rangeStart.value = date
-    } else {
-      rangeEnd.value = date
-    }
-    awaitingRangeEnd.value = false
-  }
+function applyCustomRange() {
+  const range = normalizeDateRange(customStart.value, customEnd.value)
+  customStart.value = range.start
+  customEnd.value = range.end
   void loadFirstPage()
 }
 
-async function shiftFilterMonth(offset: number) {
-  const target = new Date(filterYear.value, filterMonth.value - 1 + offset, 1)
-  await loadFilterCalendar(target.getFullYear(), target.getMonth() + 1)
-}
-
-usePageLoading(loading)
-onMounted(loadFirstPage)
+usePageLoading(
+  initialLoading,
+)
+onMounted(() => {
+  void loadFirstPage(true)
+})
 </script>
 
 <template>
-  <section class="view">
-    <header class="view-head">
-      <div>
-        <p class="eyebrow">DRIVING LOG</p>
-        <h1>行程</h1>
-      </div>
-      <span v-if="total" class="count-badge">{{ countLabel }} 条</span>
-    </header>
-
-    <div class="drive-filter card">
-      <div class="drive-filter-modes" role="tablist" aria-label="行程时间范围">
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: filterMode === 'today' }"
-          :aria-selected="filterMode === 'today'"
-          @click="setFilterMode('today')"
-        >
-          当天
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: filterMode === 'week7' }"
-          :aria-selected="filterMode === 'week7'"
-          @click="setFilterMode('week7')"
-        >
-          7天
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: filterMode === 'month' }"
-          :aria-selected="filterMode === 'month'"
-          @click="setFilterMode('month')"
-        >
-          本月
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: filterMode === 'date' }"
-          :aria-selected="filterMode === 'date'"
-          @click="setFilterMode('date')"
-        >
-          自定义
-        </button>
-      </div>
-      <div class="drive-filter-meta">
-        <span>{{ rangeLabel }}</span>
-        <span v-if="hasMore">最多显示 20 条</span>
-      </div>
-      <div v-if="!loading && !error" class="drive-filter-summary">
-        <div>
-          <span>筛选行程</span>
-          <strong>{{ total }} 条</strong>
-        </div>
-        <div>
-          <span>行驶里程</span>
-          <strong>{{ formatKm(totalDistanceKm, 1) }}</strong>
-        </div>
-      </div>
-      <p v-if="mergedTripCount > 0" class="drive-merge-hint">
-        已将 {{ mergedTripCount }} 段相邻行程按短行程规则合并，原始入口保留
-      </p>
-      <div v-if="filterMode === 'date'" class="drive-calendar">
-        <div class="drive-calendar-head">
-          <span>
-            {{ awaitingRangeEnd ? '请选择结束日期' : '选择日期区间' }}
-          </span>
-          <strong>{{ filterYear }} 年 {{ filterMonth }} 月</strong>
-        </div>
-        <MonthCalendar
-          :year="filterYear"
-          :month="filterMonth"
-          :days="filterCalendar?.days ?? []"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-          :loading="filterCalendarLoading"
-          @select="onCalendarSelect"
-          @shift="shiftFilterMonth"
-        />
-      </div>
+  <section class="view drives-view">
+    <div class="range-toolbar">
+      <RangeTabs
+        :model-value="filterMode"
+        :options="RANGE_OPTIONS"
+        aria-label="行程时间范围"
+        @update:model-value="setFilterMode"
+      />
+      <span class="range-meta">{{ rangeLabel }}</span>
     </div>
+
+    <RangeCustom
+      v-if="filterMode === 'custom'"
+      v-model:start="customStart"
+      v-model:end="customEnd"
+      @apply="applyCustomRange"
+    />
+
+    <RangeStatsSkeleton
+      v-if="initialLoading && !error"
+      tone="drive"
+    />
+    <RangeStats
+      v-else-if="!error || drives.length"
+      :stats="stats"
+      tone="drive"
+      :class="{ refreshing, 'async-reveal': !refreshing }"
+    />
+
+    <p v-if="mergedTripCount > 0" class="drive-merge-hint">
+      已将 {{ mergedTripCount }} 段相邻行程按短行程规则合并，原始入口保留
+    </p>
 
     <article class="card day-track-card">
       <div class="section-head">
@@ -381,24 +379,27 @@ onMounted(loadFirstPage)
       <p v-else-if="!trackStart" class="day-track-state">
         当前筛选范围暂无轨迹
       </p>
-      <LocationMap
-        v-else
-        :lat="trackStart.lat"
-        :lng="trackStart.lng"
-        :tracks="trackPaths"
-        height="220px"
-        track-color="#d81f2a"
-      />
+      <Suspense v-else>
+        <LocationMap
+          :lat="trackStart.lat"
+          :lng="trackStart.lng"
+          :tracks="trackPaths"
+          height="220px"
+          track-color="#d81f2a"
+        />
+        <template #fallback>
+          <div class="skeleton day-track-map-skeleton"></div>
+        </template>
+      </Suspense>
     </article>
 
-    <div v-if="loading" class="state-card">
-      <span class="spinner"></span>
-      <p>正在读取行程...</p>
-    </div>
+    <ListSkeleton v-if="initialLoading" kind="drive" :count="3" />
 
     <div v-else-if="error && drives.length === 0" class="state-card error-state">
       <p>{{ error }}</p>
-      <button class="button" type="button" @click="loadFirstPage">重试</button>
+      <button class="button" type="button" @click="loadFirstPage(true)">
+        重试
+      </button>
     </div>
 
     <div v-else class="drive-list">
@@ -471,6 +472,15 @@ onMounted(loadFirstPage)
       <p v-if="displayGroups.length === 0" class="state-card">
         {{ rangeLabel }} 暂无行程记录
       </p>
+      <button
+        v-if="hasMore"
+        class="button load-more"
+        type="button"
+        :disabled="loadingMore"
+        @click="loadMore"
+      >
+        {{ loadingMore ? '加载中...' : '加载更多' }}
+      </button>
       <p v-if="error" class="inline-error">{{ error }}</p>
     </div>
   </section>

@@ -1,4 +1,4 @@
-import type { DriveSummary } from './types'
+import type { ChargeSummary, DriveSummary } from './types'
 import { wgs84ToGcj02 } from './utils/geo'
 
 const MAX_CACHE_ENTRIES = 500
@@ -175,4 +175,52 @@ export async function enrichDriveAddresses(
     tasks.push(fillEndpoint(drive, 'end'))
   }
   await Promise.all(tasks)
+}
+
+export async function enrichChargeAddresses(
+  charges: ChargeSummary[],
+): Promise<void> {
+  await Promise.all(
+    charges.map(async (charge) => {
+      if (charge.address?.trim()) {
+        return
+      }
+      if (charge.latitude == null || charge.longitude == null) {
+        return
+      }
+      try {
+        const result = await reverseGeocode(
+          charge.latitude,
+          charge.longitude,
+        )
+        charge.address = result.address
+      } catch {
+        // 反查失败时保留经纬度兜底展示。
+      }
+    }),
+  )
+}
+
+export async function enrichChargeMapPlaces(
+  places: Array<{ name?: string; latitude: number; longitude: number }>,
+): Promise<void> {
+  await Promise.all(
+    places.map(async (place) => {
+      if (
+        place.name?.trim() &&
+        place.name !== '未命名充电地点'
+      ) {
+        return
+      }
+      try {
+        const result = await reverseGeocode(
+          place.latitude,
+          place.longitude,
+        )
+        place.name = result.name || result.address || place.name
+      } catch {
+        // 反查失败时保留原地点名。
+      }
+    }),
+  )
 }

@@ -1,4 +1,4 @@
-import type { DriveSummary, VehicleStatus } from './types'
+import type { ChargeSummary, DriveSummary, VehicleStatus } from './types'
 
 const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   month: '2-digit',
@@ -57,6 +57,27 @@ export function formatTemp(value: number | null | undefined): string {
   return `${value.toFixed(1)}°C`
 }
 
+export function formatKWh(value: number | null | undefined, digits = 1): string {
+  if (value == null || Number.isNaN(value)) {
+    return '--'
+  }
+  return `${value.toFixed(digits)} kWh`
+}
+
+export function formatPower(value: number | null | undefined, digits = 0): string {
+  if (value == null || Number.isNaN(value)) {
+    return '--'
+  }
+  return `${value.toFixed(digits)} kW`
+}
+
+export function formatCost(value: number | null | undefined): string {
+  if (value == null || Number.isNaN(value)) {
+    return '--'
+  }
+  return `¥${value.toFixed(2)}`
+}
+
 export function formatDuration(minutes: number | null | undefined): string {
   if (minutes == null || Number.isNaN(minutes)) {
     return '--'
@@ -67,6 +88,26 @@ export function formatDuration(minutes: number | null | undefined): string {
   const hours = Math.floor(minutes / 60)
   const rest = Math.round(minutes % 60)
   return rest > 0 ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`
+}
+
+export function formatCompactDuration(
+  minutes: number | null | undefined,
+): string {
+  if (minutes == null || Number.isNaN(minutes)) {
+    return '--'
+  }
+  const value = Math.max(0, Math.round(minutes))
+  if (value < 60) {
+    return `${value}分钟`
+  }
+  const hours = Math.floor(value / 60)
+  const rest = value % 60
+  if (hours < 24) {
+    return rest > 0 ? `${hours}时${rest}分` : `${hours}小时`
+  }
+  const days = Math.floor(hours / 24)
+  const restHours = hours % 24
+  return restHours > 0 ? `${days}天${restHours}时` : `${days}天`
 }
 
 export function formatAge(seconds: number | null | undefined): string {
@@ -193,6 +234,44 @@ export function driveRoute(drive: DriveSummary): string {
   const start = driveStartLabel(drive)
   const end = driveEndLabel(drive)
   return `${start} → ${end}`
+}
+
+export function chargePlaceName(charge: ChargeSummary): string {
+  return (
+    compactPlaceName(charge.address) ||
+    formatCoordinatePlace(charge.latitude, charge.longitude) ||
+    '未记录地点'
+  )
+}
+
+export function chargePlaceDetail(charge: ChargeSummary): string {
+  return (
+    charge.address?.trim() ||
+    formatCoordinatePlace(charge.latitude, charge.longitude) ||
+    '未记录地点'
+  )
+}
+
+export function chargeTypeLabel(value: ChargeSummary['charger_type']): string {
+  if (value === 'fast') {
+    return '快充'
+  }
+  if (value === 'slow') {
+    return '慢充'
+  }
+  return '充电'
+}
+
+export function chargeLevelLabel(charge: ChargeSummary): string {
+  const start = charge.start_battery_level
+  const end = charge.end_battery_level
+  if (start == null && end == null) {
+    return '--'
+  }
+  const startLabel = start == null ? '--' : `${start}%`
+  const endLabel =
+    end == null ? (charge.ongoing ? '充电中' : '--') : `${end}%`
+  return `${startLabel} → ${endLabel}`
 }
 
 const ADMIN_PREFIXES = [

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCache, writeCache } from '../cache'
 import LocationMap from '../components/LocationMap.vue'
 import { usePageLoading } from '../refresh'
 import type { Footprints } from '../types'
-import { formatDateTime, formatKm } from '../utils'
+import { formatDateTime, formatKm, formatNumber } from '../utils'
 
 const loading = ref(true)
 const refreshing = ref(false)
@@ -93,7 +94,9 @@ async function loadFootprints(refresh = false) {
   }
 }
 
-usePageLoading(computed(() => loading.value || refreshing.value))
+usePageLoading(
+  computed(() => loading.value && !footprints.value),
+)
 onMounted(() => {
   void loadFootprints()
 })
@@ -102,19 +105,49 @@ onMounted(() => {
 <template>
   <section class="view footprints-view">
     <div class="view-head">
-      <div>
-        <p class="eyebrow">TRAVEL FOOTPRINTS</p>
-        <h1>足迹</h1>
+      <div class="footprints-head-actions">
+        <RouterLink to="/stats" class="footprints-back-link">
+          ‹ 统计
+        </RouterLink>
+        <span v-if="footprints" class="count-badge">
+          {{ footprints.summary.total_drives }} 段行程
+        </span>
       </div>
-      <span v-if="footprints" class="count-badge">
-        {{ footprints.summary.total_drives }} 段行程
-      </span>
     </div>
 
-    <div v-if="loading" class="state-card">
-      <span class="spinner"></span>
-      <p>正在汇总城市足迹...</p>
-    </div>
+    <template v-if="loading && !footprints">
+      <div class="footprint-summary footprint-summary-skeleton">
+        <article
+          v-for="index in 4"
+          :key="index"
+          class="footprint-kpi card"
+        >
+          <span class="skeleton skeleton-line footprint-skeleton-label"></span>
+          <span class="skeleton skeleton-line footprint-skeleton-value"></span>
+          <span class="skeleton skeleton-line footprint-skeleton-foot"></span>
+        </article>
+      </div>
+
+      <article class="card footprint-map-card footprint-map-skeleton">
+        <div class="section-head">
+          <h2>城市足迹地图</h2>
+          <span class="skeleton skeleton-line footprint-skeleton-meta"></span>
+        </div>
+        <span class="skeleton footprint-map-skeleton-body"></span>
+      </article>
+
+      <article class="card footprint-places-card footprint-places-skeleton">
+        <div class="section-head">
+          <h2>到过的省市</h2>
+          <span class="skeleton skeleton-line footprint-skeleton-meta"></span>
+        </div>
+        <span
+          v-for="index in 4"
+          :key="index"
+          class="skeleton skeleton-line footprint-skeleton-row"
+        ></span>
+      </article>
+    </template>
 
     <div v-else-if="error && !footprints" class="state-card error-state">
       <p>{{ error }}</p>
@@ -124,7 +157,7 @@ onMounted(() => {
     </div>
 
     <template v-else-if="footprints">
-      <div class="footprint-summary">
+      <div class="footprint-summary async-reveal">
         <article class="footprint-kpi card">
           <span>累计里程</span>
           <i class="footprint-kpi-icon">
@@ -134,7 +167,10 @@ onMounted(() => {
               <circle cx="17" cy="9" r="1.5" />
             </svg>
           </i>
-          <strong>{{ formatKm(footprints.summary.distance_km, 0) }}</strong>
+          <strong class="footprint-kpi-distance">
+            <span>{{ formatNumber(footprints.summary.distance_km, 0) }}</span>
+            <small>km</small>
+          </strong>
           <small>{{ rangeLabel }}</small>
         </article>
         <article class="footprint-kpi card">
@@ -172,7 +208,7 @@ onMounted(() => {
         </article>
       </div>
 
-      <article class="card footprint-map-card">
+      <article class="card footprint-map-card async-reveal">
         <div class="section-head">
           <h2>城市足迹地图</h2>
           <span>{{ places.length }} 个城市</span>
@@ -191,7 +227,7 @@ onMounted(() => {
         </p>
       </article>
 
-      <article class="card footprint-places-card">
+      <article class="card footprint-places-card async-reveal">
         <div class="section-head">
           <h2>到过的省市</h2>
           <span>

@@ -32,6 +32,11 @@ type VehicleStatus struct {
 	OutsideTempC       *float64   `json:"outside_temp_c"`
 	SpeedKMH           *int       `json:"speed_kmh"`
 	PowerKW            *int       `json:"power_kw"`
+	IsClimateOn        *bool      `json:"is_climate_on"`
+	IsBatteryHeaterOn  *bool      `json:"is_battery_heater_on"`
+	IsFrontDefrosterOn *bool      `json:"is_front_defroster_on"`
+	IsRearDefrosterOn  *bool      `json:"is_rear_defroster_on"`
+	FanStatus          *int       `json:"fan_status"`
 	Heading            *int       `json:"heading"`
 	Latitude           *float64   `json:"latitude"`
 	Longitude          *float64   `json:"longitude"`
@@ -68,6 +73,89 @@ type DrivePoint struct {
 type DriveDetail struct {
 	Drive  DriveSummary `json:"drive"`
 	Points []DrivePoint `json:"points"`
+}
+
+type ChargeSummary struct {
+	ID                int        `json:"id"`
+	StartDate         time.Time  `json:"start_date"`
+	EndDate           *time.Time `json:"end_date"`
+	Ongoing           bool       `json:"ongoing"`
+	DurationMin       *int       `json:"duration_min"`
+	EnergyAddedKWh    *float64   `json:"energy_added_kwh"`
+	EnergyUsedKWh     *float64   `json:"energy_used_kwh"`
+	Cost              *float64   `json:"cost"`
+	StartBatteryLevel *int       `json:"start_battery_level"`
+	EndBatteryLevel   *int       `json:"end_battery_level"`
+	StartRangeKM      *float64   `json:"start_range_km"`
+	EndRangeKM        *float64   `json:"end_range_km"`
+	RangeGainKM       *float64   `json:"range_gain_km"`
+	MaxPowerKW        *int       `json:"max_power_kw"`
+	AvgPowerKW        *float64   `json:"avg_power_kw"`
+	ChargerType       string     `json:"charger_type"`
+	Address           *string    `json:"address"`
+	Latitude          *float64   `json:"latitude"`
+	Longitude         *float64   `json:"longitude"`
+	SampleCount       int        `json:"sample_count"`
+}
+
+type ChargePoint struct {
+	At             time.Time `json:"at"`
+	BatteryLevel   *int      `json:"battery_level"`
+	RangeKM        *float64  `json:"range_km"`
+	EnergyAddedKWh float64   `json:"energy_added_kwh"`
+	PowerKW        *int      `json:"power_kw"`
+	Voltage        *int      `json:"voltage"`
+	Current        *int      `json:"current"`
+	Phases         *int      `json:"phases"`
+}
+
+type ChargeDetail struct {
+	Charge ChargeSummary `json:"charge"`
+	Points []ChargePoint `json:"points"`
+}
+
+type ChargePage struct {
+	ActiveDays       int             `json:"active_days"`
+	FastEnergyKWh    float64         `json:"fast_energy_kwh"`
+	SlowEnergyKWh    float64         `json:"slow_energy_kwh"`
+	Items            []ChargeSummary `json:"items"`
+	Total            int             `json:"total"`
+	TotalEnergyKWh   float64         `json:"total_energy_kwh"`
+	TotalDurationMin int64           `json:"total_duration_min"`
+	TotalCost        float64         `json:"total_cost"`
+	Limit            int             `json:"limit"`
+	Offset           int             `json:"offset"`
+	HasMore          bool            `json:"has_more"`
+}
+
+type ChargeMapPlace struct {
+	Name           string  `json:"name"`
+	Latitude       float64 `json:"latitude"`
+	Longitude      float64 `json:"longitude"`
+	Charges        int     `json:"charges"`
+	EnergyKWh      float64 `json:"energy_kwh"`
+	ChargerType    string  `json:"charger_type"`
+	LatestChargeID int     `json:"latest_charge_id"`
+}
+
+type ChargeMap struct {
+	Places    []ChargeMapPlace `json:"places"`
+	Truncated bool             `json:"truncated"`
+}
+
+type BatteryRangePoint struct {
+	At           time.Time `json:"at"`
+	BatteryLevel *int      `json:"battery_level"`
+	RangeKM      *float64  `json:"range_km"`
+}
+
+type BatteryRangeHistory struct {
+	Start       string              `json:"start"`
+	End         string              `json:"end"`
+	Points      []BatteryRangePoint `json:"points"`
+	PointCount  int                 `json:"point_count"`
+	TotalPoints int                 `json:"total_points"`
+	Downsampled bool                `json:"downsampled"`
 }
 
 type TrackSegment struct {
@@ -115,12 +203,14 @@ type Footprints struct {
 }
 
 type DrivePage struct {
-	Items           []DriveSummary `json:"items"`
-	Total           int            `json:"total"`
-	TotalDistanceKM float64        `json:"total_distance_km"`
-	Limit           int            `json:"limit"`
-	Offset          int            `json:"offset"`
-	HasMore         bool           `json:"has_more"`
+	TotalDurationMin int64          `json:"total_duration_min"`
+	ActiveDays       int            `json:"active_days"`
+	Items            []DriveSummary `json:"items"`
+	Total            int            `json:"total"`
+	TotalDistanceKM  float64        `json:"total_distance_km"`
+	Limit            int            `json:"limit"`
+	Offset           int            `json:"offset"`
+	HasMore          bool           `json:"has_more"`
 }
 
 type MonthStat struct {

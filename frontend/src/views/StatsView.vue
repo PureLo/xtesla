@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
+import { readCache, readCacheStale, writeCache } from '../cache'
+import FootprintsSummary from '../components/FootprintsSummary.vue'
 import MonthCalendar from '../components/MonthCalendar.vue'
 import { groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
 import type {
   CalendarStats,
   DriveSummary,
+  Footprints,
   MonthStat,
   StatsTotals,
 } from '../types'
@@ -20,17 +23,10 @@ import {
   formatNumber,
   formatTime,
 } from '../utils'
+import { loadPrimaryVehicle } from '../vehicles'
 
 type StatsMode = 'year' | 'month'
 type StateKind = 'drive' | 'charge' | 'park'
-
-interface SummaryCard {
-  key: string
-  label: string
-  value: string
-  unit?: string
-  foot: string
-}
 
 const now = new Date()
 const loading = ref(true)
@@ -41,7 +37,8 @@ const viewMode = ref<StatsMode>('month')
 const year = ref(now.getFullYear())
 const month = ref(now.getMonth() + 1)
 const selectedDate = ref('')
-const statsView = ref<HTMLElement | null>(null)
+const footprints = ref<Footprints | null>(null)
+const footprintsLoading = ref(true)
 const dayDrives = ref<DriveSummary[]>([])
 const dayDrivesTotal = ref(0)
 const dayDrivesLoading = ref(false)
@@ -49,11 +46,9 @@ const dayDrivesError = ref('')
 let vehicleID: number | null = null
 let requestVersion = 0
 let dayDrivesVersion = 0
-let fitFrame = 0
-let fitViewportKey = ''
-let stableFitScale = 1
-let lastFitMode: StatsMode | '' = ''
-let lastFitMonthKey = ''
+const FOOTPRINTS_CACHE_TTL = 24 * 60 * 60 * 1000
+const CALENDAR_CACHE_TTL = 5 * 60 * 1000
+const CALENDAR_STALE_TTL = 24 * 60 * 60 * 1000
 
 const yearOptions = computed(() => {
   const values = new Set<number>(calendar.value?.years ?? [])
@@ -62,8 +57,11 @@ const yearOptions = computed(() => {
   return [...values].sort((a, b) => b - a)
 })
 
+const displayYear = computed(() => calendar.value?.year ?? year.value)
+const displayMonth = computed(() => calendar.value?.month ?? month.value)
+
 const selectedMonthKey = computed(
-  () => `${year.value}-${String(month.value).padStart(2, '0')}`,
+  () => `${displayYear.value}-${String(displayMonth.value).padStart(2, '0')}`,
 )
 
 const activeMonthCount = computed(
@@ -89,118 +87,17 @@ const activeTotals = computed<StatsTotals | null>(() => {
     : calendar.value.month_totals
 })
 
-const daysInMonth = computed(
-  () => new Date(year.value, month.value, 0).getDate(),
-)
-
-const monthlyAverageTrips = computed(() => {
-  if (!calendar.value || activeMonthCount.value === 0) {
+const activeAverageTripDistance = computed(() => {
+  const totals = activeTotals.value
+  if (!totals?.drives) {
     return 0
   }
-  return calendar.value.year_totals.drives / activeMonthCount.value
-})
-
-const averageTripsPerActiveDay = computed(() => {
-  if (!calendar.value || activeDayCount.value === 0) {
-    return 0
-  }
-  return calendar.value.month_totals.drives / activeDayCount.value
-})
-
-const averageTripDistance = computed(() => {
-  if (!calendar.value?.month_totals.drives) {
-    return 0
-  }
-  return (
-    calendar.value.month_totals.distance_km /
-    calendar.value.month_totals.drives
-  )
-})
-
-const dailyAverageDistance = computed(() => {
-  if (!calendar.value) {
-    return 0
-  }
-  return calendar.value.month_totals.distance_km / daysInMonth.value
+  return totals.distance_km / totals.drives
 })
 
 const maximumMonthDistance = computed(() =>
   Math.max(0, ...(calendar.value?.months.map((item) => item.distance_km) ?? [0])),
 )
-
-const summaryCards = computed<SummaryCard[]>(() => {
-  const data = calendar.value
-  if (!data) {
-    return []
-  }
-
-  if (viewMode.value === 'year') {
-    return [
-      {
-        key: 'distance',
-        label: '年度里程',
-        value: formatNumber(data.year_totals.distance_km, 0),
-        unit: 'km',
-        foot: `${activeMonthCount.value} 个月有行程`,
-      },
-      {
-        key: 'drives',
-        label: '年度行程',
-        value: String(data.year_totals.drives),
-        unit: '次',
-        foot: `月均 ${formatNumber(monthlyAverageTrips.value, 0)} 次`,
-      },
-      {
-        key: 'duration',
-        label: '年度时长',
-        value: String(Math.round(data.year_totals.duration_min / 60)),
-        unit: '小时',
-        foot: `月均 ${formatDuration(
-          data.year_totals.duration_min / Math.max(1, activeMonthCount.value),
-        )}`,
-      },
-      {
-        key: 'months',
-        label: '活跃月份',
-        value: String(activeMonthCount.value),
-        unit: '个月',
-        foot: '全年共 12 个月',
-      },
-    ]
-  }
-
-  return [
-    {
-      key: 'distance',
-      label: '本月里程',
-      value: formatNumber(data.month_totals.distance_km, 1),
-      unit: 'km',
-      foot: `${activeDayCount.value} 天有行程`,
-    },
-    {
-      key: 'drives',
-      label: '本月行程',
-      value: String(data.month_totals.drives),
-      unit: '次',
-      foot: `单日平均 ${formatNumber(averageTripsPerActiveDay.value, 1)} 次`,
-    },
-    {
-      key: 'duration',
-      label: '本月时长',
-      value: formatCompactDuration(data.month_totals.duration_min),
-      foot: `单次平均 ${formatDuration(
-        data.month_totals.duration_min / Math.max(1, data.month_totals.drives),
-      )}`,
-    },
-    {
-      key: 'average-distance',
-      label: '单次均里程',
-      value: formatNumber(averageTripDistance.value, 1),
-      unit: 'km',
-      foot: `日均 ${formatKm(dailyAverageDistance.value, 1)}`,
-    },
-  ]
-})
 
 const selectedDay = computed(
   () => calendar.value?.days.find((day) => day.date === selectedDate.value) ?? null,
@@ -224,29 +121,6 @@ const selectedWeekday = computed(() => {
   return new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
 })
 
-function localDateKey(date: Date): string {
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
-}
-
-function defaultSelectedDate(result: CalendarStats): string {
-  const isCurrentMonth =
-    result.year === now.getFullYear() && result.month === now.getMonth() + 1
-  if (isCurrentMonth) {
-    return localDateKey(now)
-  }
-  const lastDriveDay = [...result.days]
-    .reverse()
-    .find((day) => day.drives > 0)
-  return (
-    lastDriveDay?.date ??
-    `${result.year}-${String(result.month).padStart(2, '0')}-01`
-  )
-}
-
 async function loadCalendar(
   targetYear: number,
   targetMonth: number,
@@ -258,18 +132,18 @@ async function loadCalendar(
   const version = ++requestVersion
   calendarLoading.value = true
   error.value = ''
+  const key = `xtesla:cache:calendar:v2:${vehicleID}:${targetYear}-${targetMonth}`
+  const cached = readCacheStale<CalendarStats>(key, CALENDAR_STALE_TTL)
+  if (cached) {
+    applyCalendar(cached, preferredDate)
+  }
   try {
     const result = await api.calendar(vehicleID, targetYear, targetMonth)
     if (version !== requestVersion) {
       return
     }
-    calendar.value = result
-    year.value = result.year
-    month.value = result.month
-    const prefix = `${result.year}-${String(result.month).padStart(2, '0')}`
-    selectedDate.value = preferredDate.startsWith(prefix)
-      ? preferredDate
-      : defaultSelectedDate(result)
+    applyCalendar(result, preferredDate)
+    writeCache(key, result, CALENDAR_CACHE_TTL)
   } catch (loadError) {
     if (version === requestVersion) {
       error.value =
@@ -282,23 +156,48 @@ async function loadCalendar(
   }
 }
 
+function applyCalendar(result: CalendarStats, preferredDate = '') {
+  calendar.value = result
+  year.value = result.year
+  month.value = result.month
+  const prefix = `${result.year}-${String(result.month).padStart(2, '0')}`
+  selectedDate.value = preferredDate.startsWith(prefix) ? preferredDate : ''
+}
+
+async function loadFootprints(id: number) {
+  footprintsLoading.value = true
+  const cacheKey = `xtesla:cache:footprints:v1:${id}`
+  const cached = readCache<Footprints>(cacheKey)
+  if (cached) {
+    footprints.value = cached
+  }
+  try {
+    const fresh = await api.footprints(id)
+    footprints.value = fresh
+    writeCache(cacheKey, fresh, FOOTPRINTS_CACHE_TTL)
+  } catch {
+    // 统计页不因足迹加载失败而阻塞
+  } finally {
+    footprintsLoading.value = false
+  }
+}
+
 async function loadStats() {
   error.value = ''
   loading.value = true
   try {
-    const vehicles = await api.vehicles()
-    if (vehicles.length === 0) {
+    const vehicle = await loadPrimaryVehicle()
+    if (!vehicle) {
       error.value = 'TeslaMate 中还没有车辆数据'
+      footprintsLoading.value = false
       return
     }
-    vehicleID = vehicles[0].id
-    await loadCalendar(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      localDateKey(now),
-    )
+    vehicleID = vehicle.id
+    void loadFootprints(vehicleID)
+    await loadCalendar(now.getFullYear(), now.getMonth() + 1)
   } catch (loadError) {
     error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    footprintsLoading.value = false
   } finally {
     loading.value = false
   }
@@ -307,13 +206,22 @@ async function loadStats() {
 function onYearChange(event: Event) {
   const nextYear = Number((event.target as HTMLSelectElement).value)
   if (Number.isInteger(nextYear)) {
+    year.value = nextYear
     void loadCalendar(nextYear, month.value)
   }
 }
 
 function shiftMonth(offset: number) {
-  const target = new Date(year.value, month.value - 1 + offset, 1)
-  void loadCalendar(target.getFullYear(), target.getMonth() + 1)
+  const target = new Date(
+    displayYear.value,
+    displayMonth.value - 1 + offset,
+    1,
+  )
+  const targetYear = target.getFullYear()
+  const targetMonth = target.getMonth() + 1
+  year.value = targetYear
+  month.value = targetMonth
+  void loadCalendar(targetYear, targetMonth)
 }
 
 function openMonth(targetMonth: number) {
@@ -321,9 +229,10 @@ function openMonth(targetMonth: number) {
     return
   }
   viewMode.value = 'month'
+  year.value = displayYear.value
   month.value = targetMonth
   selectedDate.value = ''
-  void loadCalendar(year.value, targetMonth)
+  void loadCalendar(displayYear.value, targetMonth)
 }
 
 function selectDay(date: string) {
@@ -418,74 +327,14 @@ function formatRangeDelta(
   return `${sign}${formatNumber(amount, digits)} km`
 }
 
-function scheduleViewportFit() {
-  window.cancelAnimationFrame(fitFrame)
-  const element = statsView.value
-  if (!element) {
-    return
-  }
-
-  if (!window.matchMedia('(max-width: 639px)').matches) {
-    element.style.removeProperty('zoom')
-    element.style.removeProperty('height')
-    return
-  }
-
-  fitFrame = window.requestAnimationFrame(() => {
-    fitFrame = window.requestAnimationFrame(() => {
-      const tabbar = document.querySelector<HTMLElement>('.tabbar')
-      const viewBottom =
-        tabbar?.getBoundingClientRect().top ?? window.innerHeight
-      const available = viewBottom - element.getBoundingClientRect().top - 4
-      element.style.height = 'auto'
-      const naturalHeight = element.scrollHeight
-      if (available <= 0) {
-        element.style.removeProperty('height')
-        return
-      }
-
-      const viewportKey = `${available}:${window.innerWidth}`
-      if (viewportKey !== fitViewportKey) {
-        fitViewportKey = viewportKey
-        stableFitScale = 1
-        lastFitMode = ''
-        lastFitMonthKey = ''
-      }
-
-      const fitScale = Math.max(
-        0.65,
-        Math.min(1, available / Math.max(1, naturalHeight)),
-      )
-      const monthKey = `${year.value}-${month.value}`
-      const modeChanged = viewMode.value !== lastFitMode
-      const monthChanged =
-        viewMode.value === 'month' && monthKey !== lastFitMonthKey
-
-      if (!lastFitMode) {
-        stableFitScale = fitScale
-      } else if (monthChanged && !modeChanged) {
-        stableFitScale = fitScale
-      } else if (fitScale < stableFitScale - 0.004) {
-        stableFitScale = fitScale
-      }
-      lastFitMode = viewMode.value
-      lastFitMonthKey = monthKey
-
-      element.style.height = `${available / stableFitScale}px`
-      if (stableFitScale < 1) {
-        element.style.setProperty('zoom', stableFitScale.toFixed(4))
-      }
-    })
-  })
-}
-
-function onViewAnimationEnd(event: AnimationEvent) {
-  if (event.target === statsView.value) {
-    scheduleViewportFit()
-  }
-}
-
-usePageLoading(computed(() => loading.value || calendarLoading.value))
+usePageLoading(
+  computed(
+    () =>
+      loading.value ||
+      (calendarLoading.value && !calendar.value) ||
+      dayDrivesLoading.value,
+  ),
+)
 watch(
   [selectedDate, viewMode],
   () => {
@@ -493,87 +342,60 @@ watch(
   },
   { flush: 'post' },
 )
-watch(
-  [
-    calendar,
-    viewMode,
-    selectedDate,
-    loading,
-    calendarLoading,
-    error,
-    dayDrives,
-    dayDrivesLoading,
-    dayDrivesError,
-  ],
-  async () => {
-    await nextTick()
-    scheduleViewportFit()
-  },
-  { flush: 'post' },
-)
 
 onMounted(() => {
   void loadStats()
-  statsView.value?.addEventListener('animationend', onViewAnimationEnd)
-  window.addEventListener('resize', scheduleViewportFit)
-  window.visualViewport?.addEventListener('resize', scheduleViewportFit)
-})
-
-onUnmounted(() => {
-  window.cancelAnimationFrame(fitFrame)
-  statsView.value?.removeEventListener('animationend', onViewAnimationEnd)
-  window.removeEventListener('resize', scheduleViewportFit)
-  window.visualViewport?.removeEventListener('resize', scheduleViewportFit)
 })
 </script>
 
 <template>
-  <section ref="statsView" class="view stats-view">
+  <section class="view stats-view">
+    <FootprintsSummary
+      :footprints="footprints"
+      :loading="footprintsLoading"
+    />
+
     <header class="view-head stats-head">
-      <div>
-        <p class="eyebrow">DRIVING INSIGHTS</p>
-        <h1>统计</h1>
-      </div>
-      <div v-if="calendar" class="stats-controls">
-        <div class="stats-mode-switch" role="tablist" aria-label="统计视图">
-          <button
-            type="button"
-            role="tab"
-            :class="{ active: viewMode === 'year' }"
-            :aria-selected="viewMode === 'year'"
-            @click="viewMode = 'year'"
+      <div class="stats-head-actions">
+        <div class="stats-controls">
+          <div class="stats-mode-switch" role="tablist" aria-label="统计视图">
+            <button
+              type="button"
+              role="tab"
+              :class="{ active: viewMode === 'year' }"
+              :aria-selected="viewMode === 'year'"
+              @click="viewMode = 'year'"
+            >
+              年度
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :class="{ active: viewMode === 'month' }"
+              :aria-selected="viewMode === 'month'"
+              @click="viewMode = 'month'"
+            >
+              月度
+            </button>
+          </div>
+          <select
+            class="year-select"
+            :value="year"
+            aria-label="选择统计年份"
+            @change="onYearChange"
           >
-            年度
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :class="{ active: viewMode === 'month' }"
-            :aria-selected="viewMode === 'month'"
-            @click="viewMode = 'month'"
-          >
-            月度
-          </button>
+            <option v-for="item in yearOptions" :key="item" :value="item">
+              {{ item }} 年
+            </option>
+          </select>
         </div>
-        <select
-          class="year-select"
-          :value="year"
-          aria-label="选择统计年份"
-          @change="onYearChange"
-        >
-          <option v-for="item in yearOptions" :key="item" :value="item">
-            {{ item }} 年
-          </option>
-        </select>
       </div>
     </header>
 
-    <div v-if="loading" class="state-card">
-      <span class="spinner"></span>
-      <p>正在汇总行程数据...</p>
-    </div>
-
-    <div v-else-if="error && !calendar" class="state-card error-state">
+    <div
+      v-if="error && !calendar && !loading"
+      class="state-card error-state"
+    >
       <p>{{ error }}</p>
       <button class="button" type="button" @click="loadStats">重试</button>
     </div>
@@ -581,7 +403,10 @@ onUnmounted(() => {
     <template v-else-if="calendar">
       <p v-if="error" class="inline-error">{{ error }}</p>
 
-      <article v-if="activeTotals" class="card state-overview">
+      <article
+        v-if="activeTotals"
+        class="card state-overview async-reveal"
+      >
         <div class="section-head">
           <h2>车辆状态</h2>
           <span>
@@ -599,7 +424,11 @@ onUnmounted(() => {
               {{ activeTotals.drives }} 次行驶
             </small>
           </div>
-          <div class="state-kpi charge">
+          <RouterLink
+            to="/charges"
+            class="state-kpi charge"
+            aria-label="查看充电明细"
+          >
             <span class="state-name"><i></i>充<em>续航增加</em></span>
             <strong>
               {{ formatRangeDelta(activeTotals.charge_range_gain_km, 'gain') }}
@@ -608,7 +437,7 @@ onUnmounted(() => {
               {{ formatCompactDuration(activeTotals.charge_duration_min) }} ·
               {{ activeTotals.charges }} 次充电
             </small>
-          </div>
+          </RouterLink>
           <div class="state-kpi park">
             <span class="state-name"><i></i>停<em>续航损耗</em></span>
             <strong>
@@ -627,23 +456,25 @@ onUnmounted(() => {
           ></i>
           <i class="park" :style="{ width: rangeShare(activeTotals, 'park') }"></i>
         </div>
+        <div class="state-overview-foot">
+          <span>
+            行驶
+            <strong>
+              {{ formatKm(activeTotals.distance_km, viewMode === 'year' ? 0 : 1) }}
+            </strong>
+          </span>
+          <span>
+            单次均
+            <strong>{{ formatKm(activeAverageTripDistance, 1) }}</strong>
+          </span>
+          <span v-if="viewMode === 'year'">
+            {{ activeMonthCount }} 个活跃月
+          </span>
+          <span v-else>{{ activeDayCount }} 天有行程</span>
+        </div>
       </article>
 
-      <div class="metric-grid stats-summary-grid">
-        <article
-          v-for="card in summaryCards"
-          :key="card.key"
-          class="metric-card card"
-        >
-          <span>{{ card.label }}</span>
-          <strong>
-            {{ card.value }}<small v-if="card.unit"> {{ card.unit }}</small>
-          </strong>
-          <small class="metric-foot">{{ card.foot }}</small>
-        </article>
-      </div>
-
-      <div class="stats-mode-body">
+      <div class="stats-mode-body async-reveal">
         <Transition name="stats-swap" mode="out-in">
           <div
             v-if="viewMode === 'year'"
@@ -722,19 +553,9 @@ onUnmounted(() => {
 
           <div v-else key="month" class="stats-mode-panel month-panel">
             <article class="card calendar-card">
-          <div class="calendar-title stats-panel-head">
-            <div>
-              <p class="eyebrow">MONTHLY CALENDAR</p>
-              <h2>{{ year }} 年 {{ month }} 月</h2>
-            </div>
-            <span v-if="calendarLoading" class="calendar-updating">
-              更新中...
-            </span>
-          </div>
-
           <MonthCalendar
-            :year="year"
-            :month="month"
+            :year="displayYear"
+            :month="displayMonth"
             :days="calendar.days"
             :selected-date="selectedDate"
             :loading="calendarLoading"
@@ -742,7 +563,7 @@ onUnmounted(() => {
             @shift="shiftMonth"
           />
 
-          <div class="selected-day-panel">
+          <div v-if="selectedDate" class="selected-day-panel">
             <div class="selected-day-top">
               <div>
                 <span>{{ selectedDayLabel }} · {{ selectedWeekday }}</span>
@@ -804,6 +625,14 @@ onUnmounted(() => {
                 </small>
               </div>
             </div>
+            <RouterLink
+              v-if="selectedDay && selectedDay.charges > 0"
+              class="selected-day-charge-link"
+              :to="`/charges?date=${selectedDate}`"
+            >
+              查看当天充电明细 · {{ selectedDay.charges }} 次
+              <span aria-hidden="true">›</span>
+            </RouterLink>
           </div>
 
           <div class="calendar-legend">
@@ -812,11 +641,13 @@ onUnmounted(() => {
               <i class="charge"></i>充
               <i class="park"></i>停
             </span>
-            <span class="legend-note">条内为续航里程 km</span>
+            <span class="legend-note">
+              {{ selectedDate ? '条内为续航里程 km' : '点击日期看明细' }}
+            </span>
           </div>
             </article>
 
-            <article class="card day-drive-card">
+            <article v-if="selectedDate" class="card day-drive-card">
               <div class="section-head">
                 <h2>当天行程</h2>
                 <span>
@@ -868,5 +699,55 @@ onUnmounted(() => {
         </Transition>
       </div>
     </template>
+
+    <div v-else class="stats-bootstrap" aria-busy="true" aria-label="正在加载统计">
+      <article class="card state-overview stats-overview-skeleton">
+        <div class="section-head">
+          <span class="skeleton skeleton-line stats-skeleton-title"></span>
+          <span class="skeleton skeleton-line stats-skeleton-meta"></span>
+        </div>
+        <div class="state-kpi-grid">
+          <div
+            v-for="index in 3"
+            :key="index"
+            class="state-kpi skeleton-state-kpi"
+          >
+            <span class="skeleton skeleton-line stats-skeleton-label"></span>
+            <span class="skeleton skeleton-line stats-skeleton-value"></span>
+            <span class="skeleton skeleton-line stats-skeleton-foot"></span>
+          </div>
+        </div>
+        <span class="skeleton skeleton-line stats-skeleton-share"></span>
+        <div class="state-overview-foot">
+          <span
+            v-for="index in 3"
+            :key="index"
+            class="skeleton skeleton-line stats-skeleton-foot"
+          ></span>
+        </div>
+      </article>
+
+      <article class="card calendar-card calendar-skeleton-card">
+        <div class="calendar-toolbar">
+          <span class="skeleton skeleton-line stats-skeleton-button"></span>
+          <span class="skeleton skeleton-line stats-skeleton-month"></span>
+          <span class="skeleton skeleton-line stats-skeleton-button"></span>
+        </div>
+        <div class="calendar-weekdays">
+          <span
+            v-for="index in 7"
+            :key="index"
+            class="skeleton skeleton-line stats-skeleton-weekday"
+          ></span>
+        </div>
+        <div class="calendar-skeleton-grid">
+          <span
+            v-for="index in 35"
+            :key="index"
+            class="skeleton calendar-skeleton-day"
+          ></span>
+        </div>
+      </article>
+    </div>
   </section>
 </template>

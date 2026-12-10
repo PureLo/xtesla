@@ -16,6 +16,7 @@ type Config struct {
 	DatabaseName string
 	DatabaseUser string
 	DatabasePass string
+	SentryDBPath string
 	WebDist      string
 	Location     *time.Location
 	AmapWebKey   string
@@ -34,6 +35,7 @@ func Load() (Config, error) {
 		DatabaseName: env("DATABASE_NAME", "teslamate"),
 		DatabaseUser: env("DATABASE_USER", "teslamate_ro"),
 		DatabasePass: os.Getenv("DATABASE_PASS"),
+		SentryDBPath: env("SENTRY_DB_PATH", ""),
 		WebDist:      env("WEB_DIST", "./public"),
 		Location:     loc,
 		AmapWebKey:   env("AMAP_WEB_SERVICE_KEY", ""),

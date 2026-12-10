@@ -28,6 +28,11 @@ export interface VehicleStatus {
   outside_temp_c: number | null
   speed_kmh: number | null
   power_kw: number | null
+  is_climate_on: boolean | null
+  is_battery_heater_on: boolean | null
+  is_front_defroster_on: boolean | null
+  is_rear_defroster_on: boolean | null
+  fan_status: number | null
   heading: number | null
   latitude: number | null
   longitude: number | null
@@ -66,6 +71,98 @@ export interface DrivePoint {
 export interface DriveDetail {
   drive: DriveSummary
   points: DrivePoint[]
+}
+
+export interface ChargeSummary {
+  id: number
+  start_date: string
+  end_date: string | null
+  ongoing: boolean
+  duration_min: number | null
+  energy_added_kwh: number | null
+  energy_used_kwh: number | null
+  cost: number | null
+  start_battery_level: number | null
+  end_battery_level: number | null
+  start_range_km: number | null
+  end_range_km: number | null
+  range_gain_km: number | null
+  max_power_kw: number | null
+  avg_power_kw: number | null
+  charger_type: 'fast' | 'slow' | ''
+  address: string | null
+  latitude: number | null
+  longitude: number | null
+  sample_count: number
+}
+
+export interface ChargePoint {
+  at: string
+  battery_level: number | null
+  range_km: number | null
+  energy_added_kwh: number
+  power_kw: number | null
+  voltage: number | null
+  current: number | null
+  phases: number | null
+}
+
+export interface ChargeDetail {
+  charge: ChargeSummary
+  points: ChargePoint[]
+}
+
+export interface ChargePage {
+  active_days: number
+  fast_energy_kwh: number
+  slow_energy_kwh: number
+  items: ChargeSummary[]
+  total: number
+  total_energy_kwh: number
+  total_duration_min: number
+  total_cost: number
+  limit: number
+  offset: number
+  has_more: boolean
+}
+
+export interface ChargeMapPlace {
+  name: string
+  latitude: number
+  longitude: number
+  charges: number
+  energy_kwh: number
+  charger_type: 'fast' | 'slow' | ''
+  latest_charge_id: number
+}
+
+export interface ChargeMap {
+  places: ChargeMapPlace[]
+  truncated: boolean
+}
+
+export interface SentryAlert {
+  available: boolean
+  reason?: string
+  event_count: number
+  trigger_count: number
+  latest_at: string | null
+  last_drive_end: string | null
+}
+
+export interface BatteryRangePoint {
+  at: string
+  battery_level: number | null
+  range_km: number | null
+}
+
+export interface BatteryRangeHistory {
+  start: string
+  end: string
+  points: BatteryRangePoint[]
+  point_count: number
+  total_points: number
+  downsampled: boolean
 }
 
 export interface TrackSegment {
@@ -113,6 +210,8 @@ export interface Footprints {
 }
 
 export interface DrivePage {
+  total_duration_min: number
+  active_days: number
   items: DriveSummary[]
   total: number
   total_distance_km: number
@@ -172,5 +271,41 @@ export interface CalendarStats {
   month_totals: StatsTotals
   months: MonthStat[]
   days: CalendarDay[]
+}
+
+export interface SentryDay {
+  date: string
+  count: number
+}
+
+export interface SentrySummary {
+  triggers: number
+  sessions: number
+  active_days: number
+  locations: number
+  first_trigger_at: string | null
+  last_trigger_at: string | null
+}
+
+export interface SentryEvent {
+  id: number
+  start_at: string
+  end_at: string
+  duration_min: number
+  trigger_count: number
+  address: string
+}
+
+export interface SentryPage {
+  available: boolean
+  reason?: string
+  days: number
+  summary: SentrySummary
+  trend: SentryDay[]
+  events: SentryEvent[]
+  total: number
+  limit: number
+  offset: number
+  has_more: boolean
 }
 

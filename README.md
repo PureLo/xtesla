@@ -51,17 +51,23 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 ## Features
 
 - Access control: only localhost, Tailscale MagicDNS (`*.ts.net`), and Tailscale IP addresses
-- Vehicle status: battery, range, odometer, temperatures, tire pressure, and location
-- Online / asleep / offline / driving / charging state
-- Drives default to today with filters for today, the last 7 days, the current month, or a custom date range; filtered drive count and total distance are shown, with up to 20 drives listed at a time
+- Vehicle status: battery, range, odometer, temperatures, tire pressure, location, climate/battery-heater/defroster/fan flags, and a 7-day remaining-range chart sourced from vehicle position samples
+- Parked / driving / charging and online / asleep / offline state
+- Drives, charging, and sentry pages default to the last 7 days and share Today, 7-day, 30-day, and custom-range filters with the same four-metric summary cards
+- Drives load 20 rows per page with a load-more action; the summary shows drive count, distance, duration, and active days for the selected range
 - Short adjacent drives are merged in the list UI when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes; original drive entries remain available
 - A persistent map on the Drives page draws all tracks in the selected range
 - Recent drives open directly in the detail view with start and destination addresses
 - Drive detail: route map, speed, and battery curves
-- City footprint map: a single-screen mobile view with a green mask over visited city boundaries, visit counts, and visit days
+- Charging log with charge count, separate fast/slow energy totals, duration, and active-day summaries; rows show energy added, duration, and battery levels, while each detail view includes power and battery curves, location, average power, grid energy, and cost
+- Charging map: aggregates every geolocated charging location in the selected range, labels markers with visit counts, supports fullscreen, and returns at most 200 locations
+- The bottom navigation has four primary sections: Vehicle, Drives, Charging, and Statistics; sentry opens from Vehicle and footprints open from Statistics
+- City footprint map: a single-screen mobile view opened from Statistics, with a green mask over visited city boundaries, visit counts, and visit days
+- Sentry log (opened from the Vehicle page): reads the local SQLite `sentry_logs` from the WeChat TeslaMate bot and shows trigger counts, active days, locations, the latest trigger, a trend for the selected range, and trigger sessions; the mount is read-only and no addresses are uploaded
 - Current position is shown as an arrow marker that rotates with the heading
 - The refresh button in the title bar clears browser page caches (except city-boundary caches) and reloads the page
 - Driving calendar: yearly, monthly, and daily summaries on one screen, with range gained or lost while driving, charging, and parking; selecting a date shows that day's drives below
+- Days with charging sessions link directly to that day's charging details
 - Mobile-first layout with add-to-home-screen support
 
 ## Project layout
@@ -76,8 +82,8 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 ├── Dockerfile.runtime                  Runtime image for host-built artifacts
 ├── Dockerfile.runtime.dockerignore     Build context for the runtime image
 ├── docker-compose.teslamate.yml        TeslaMate + PostgreSQL + Grafana + MQTT
-├── docker-compose.mobile-web.full.yml  Build and run xtesla entirely in Docker
-├── docker-compose.mobile-web.yml       Run xtesla from host-built artifacts
+├── docker-compose.build.yml            In-Docker build overlay for xtesla
+├── docker-compose.yml                  Run xtesla from host-built artifacts
 ├── import/                             TeslaMate manual imports; ignored by Git
 ├── README.md                           English documentation
 ├── README.zh-CN.md                     Simplified Chinese documentation
@@ -88,10 +94,10 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 The three Compose files serve different purposes:
 
 - `docker-compose.teslamate.yml` creates TeslaMate, PostgreSQL, Grafana, Mosquitto, and the `teslamate_default` network.
-- `docker-compose.mobile-web.full.yml` only needs Docker and builds both the frontend and Go backend inside the image. This is recommended for a first deployment.
-- `docker-compose.mobile-web.yml` uses the host-built `frontend/dist` and `build/xtesla` artifacts, which makes rebuilds faster during local development.
+- `docker-compose.yml` is the base file. It owns the single Compose project name and the shared service definition, and runs the host-built `frontend/dist` and `build/xtesla` artifacts.
+- `docker-compose.build.yml` is an overlay merged with the base file. It only overrides the image build so both the frontend and Go backend are built inside Docker. This is recommended for a first deployment.
 
-The two xtesla Compose files are alternative deployment modes. Do not run both at the same time.
+The in-Docker build must always be started with both files; do not run `-f docker-compose.build.yml` on its own.
 
 ## Quick start: deploy TeslaMate and xtesla from scratch
 
@@ -233,9 +239,9 @@ Choose one of the following deployment modes.
 The host does not need Go or Node.js:
 
 ```bash
-docker compose -f docker-compose.mobile-web.full.yml up -d --build
-docker compose -f docker-compose.mobile-web.full.yml ps
-docker compose -f docker-compose.mobile-web.full.yml logs -f --tail=100
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.build.yml ps
+docker compose -f docker-compose.yml -f docker-compose.build.yml logs -f --tail=100
 ```
 
 The first build pulls `golang:alpine`, installs Node.js, and may take several minutes. If Docker Hub, npm, or Go dependency downloads time out, uncomment the relevant values in `.env`:
@@ -284,7 +290,7 @@ https://<hostname>.<tailnet>.ts.net
 The exact Tailscale syntax depends on the installed version. If the page does not load, check:
 
 ```bash
-docker compose -f docker-compose.mobile-web.full.yml ps
+docker compose -f docker-compose.yml -f docker-compose.build.yml ps
 curl http://localhost:8088/api/health
 ```
 
@@ -301,8 +307,8 @@ AMAP_WEB_SERVICE_KEY=<Web Service API key>
 The frontend must be rebuilt after changing an AMap key:
 
 ```bash
-# Docker-only deployment
-docker compose -f docker-compose.mobile-web.full.yml up -d --build
+# In-Docker build deployment
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 # Host-prebuild deployment
 make up
@@ -331,9 +337,17 @@ If TeslaMate is already running:
      < db/readonly.sql
    ```
 
-5. Start xtesla with `make up` or `docker compose -f docker-compose.mobile-web.full.yml up -d --build`.
+5. (Optional) To enable the sentry page, point `.env` at the WeChat TeslaMate `config` directory:
 
-If the existing TeslaMate Compose project has a different name, its network name will differ too. Update the `external: true` network name at the end of both xtesla Compose files.
+   ```dotenv
+   WEMATE_DATA_DIR=/path/to/wechat-teslamate/config
+   ```
+
+   The directory is mounted read-only at `/wemate`. xtesla only reads `sentry_logs` from `data.db` and never modifies or uploads it.
+
+6. Start xtesla with `make up`, `make up-build`, or `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+
+If the existing TeslaMate Compose project has a different name, its network name will differ too. Update the `external: true` network name at the end of `docker-compose.yml`; the build overlay inherits it.
 
 ## Operations
 
@@ -341,9 +355,9 @@ Check status and logs:
 
 ```bash
 docker compose -f docker-compose.teslamate.yml ps
-docker compose -f docker-compose.mobile-web.full.yml ps
+docker compose -f docker-compose.yml -f docker-compose.build.yml ps
 docker compose -f docker-compose.teslamate.yml logs -f --tail=100
-docker compose -f docker-compose.mobile-web.full.yml logs -f --tail=100
+docker compose -f docker-compose.yml -f docker-compose.build.yml logs -f --tail=100
 ```
 
 Read the official upgrade notes before updating TeslaMate:
@@ -358,17 +372,23 @@ Update xtesla:
 ```bash
 git pull
 
-# Docker-only deployment
-docker compose -f docker-compose.mobile-web.full.yml up -d --build
+# In-Docker build deployment
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 # Host-prebuild deployment
 make up
 ```
 
+If you are upgrading from a release that used the old `mobile-web` service name, remove the orphaned container once before starting:
+
+```bash
+docker compose -f docker-compose.yml down --remove-orphans
+```
+
 Stop the services:
 
 ```bash
-docker compose -f docker-compose.mobile-web.full.yml down
+docker compose -f docker-compose.yml -f docker-compose.build.yml down
 docker compose -f docker-compose.teslamate.yml down
 ```
 
@@ -417,8 +437,8 @@ PostgreSQL does not publish port `5432` to the host. For local backend developme
 make test
 make build
 docker compose -f docker-compose.teslamate.yml config --quiet
-docker compose -f docker-compose.mobile-web.full.yml config --quiet
-docker compose -f docker-compose.mobile-web.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.build.yml config --quiet
+docker compose -f docker-compose.yml config --quiet
 ```
 
 All Compose commands require `.env`. The TeslaMate stack requires `TESLAMATE_DB_PASS`, `TESLAMATE_ENCRYPTION_KEY`, and `TESLAMATE_GRAFANA_PASSWORD`; both xtesla stacks require `DATABASE_PASS`. `--quiet` validates the configuration without printing the rendered secrets.
@@ -439,8 +459,8 @@ VITE_AMAP_SECURITY_CODE=your-security-code
 6. Rebuild and restart:
 
 ```bash
-# Docker-only deployment
-docker compose -f docker-compose.mobile-web.full.yml up -d --build
+# In-Docker build deployment
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 # Host-prebuild deployment
 make up
@@ -467,7 +487,7 @@ AMAP_WEB_SERVICE_KEY=your-web-service-key
 4. Restart xtesla:
 
 ```bash
-docker compose -f docker-compose.mobile-web.full.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d
 
 # Or for the host-prebuild deployment
 make up
@@ -481,12 +501,18 @@ The backend proxies requests through `/api/geocode/reverse`, so this key is not 
 GET  /api/health
 GET  /api/vehicles
 GET  /api/vehicles/{id}/status
+GET  /api/vehicles/{id}/battery-range?start=2026-12-04&end=2026-12-10&limit=240
 GET  /api/vehicles/{id}/drives?limit=20&offset=0
 GET  /api/vehicles/{id}/stats?months=6
 GET  /api/vehicles/{id}/calendar?year=2026&month=12
 GET  /api/vehicles/{id}/tracks?start=2026-12-01&end=2026-12-03
 GET  /api/vehicles/{id}/footprints
+GET  /api/vehicles/{id}/sentry?days=7&limit=30&offset=0
+GET  /api/vehicles/{id}/sentry?start=2026-12-05&end=2026-12-06&limit=30&offset=0
+GET  /api/vehicles/{id}/charges?limit=20&offset=0&start=2026-12-01&end=2026-12-31
+GET  /api/vehicles/{id}/charges/map?start=2026-12-01&end=2026-12-31
 GET  /api/drives/{id}
+GET  /api/charges/{id}
 GET  /api/geocode/reverse?lat=<latitude>&lng=<longitude>
 GET  /api/geocode/district?name=成都市
 ```
@@ -497,11 +523,16 @@ None of the endpoints require login.
 
 - TeslaMate stores timestamps in UTC. The API returns RFC3339 UTC timestamps, and the browser displays them in the phone's local timezone.
 - TeslaMate does not continuously report data while the vehicle is asleep. The UI shows the last update time and marks the data as stale when appropriate.
-- The current database schema does not contain door, window, or lock state. Those fields require a future Tesla Fleet API or Telemetry integration.
+- The current database schema does not contain door, window, lock, charge-cable connection, or service-mode state. Those fields require a future Tesla Fleet API or Telemetry integration.
+- Current parked/driving/charging state comes from open `drives` and `charging_processes` rows. Connectivity comes from `states`; climate, battery-heater, defroster, and fan flags come from the latest `positions` row. The UI labels a non-charging car as "not charging", not "unplugged", because cable connection is not available.
 - TeslaMate addresses come from its reverse-geocoding results and are stored in the `addresses` table.
 - xtesla never modifies or deletes TeslaMate's short or brief drives. It only collapses them in the drive list and daily drive view; calendar and aggregate statistics still use the original `drives` rows.
 - Short-drive merge rule: adjacent drives are collapsed when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes. Each original drive remains accessible from the merged card.
 - If a drive has no start or destination address, the frontend asks the backend for AMap reverse geocoding. The list shows a compact AOI name (or a shortened address) while the full address remains available as the tooltip; without `AMAP_WEB_SERVICE_KEY`, or when the lookup fails, raw coordinates are shown.
+- The vehicle-page range chart comes from TeslaMate's `positions` table and is independent of charging sessions. It plots actual remaining range, using rated range first and falling back to ideal range, and downsamples the selected period to at most 600 points. The default vehicle-page window is the last 7 days; the hover tooltip shows the actual remaining range in km.
+- Charging sessions come from TeslaMate's `charging_processes` and `charges` tables. Session totals come from `charging_processes`. A detail response returns at most about 360 simplified `charges` samples.
+- Charging locations use the address linked to `charging_processes.address_id`; when it is missing, the start position coordinates are used and can be enriched with the same reverse-geocoding flow as drives.
+- The charging map groups locations by address and an approximately 110 m coordinate grid, orders them by charge count, ignores sessions without coordinates, and returns at most 200 places.
 - With `VITE_AMAP_KEY` and `VITE_AMAP_SECURITY_CODE`, the app uses the AMap Web JS API and converts map coordinates from WGS84 to GCJ-02. If AMap is not configured or fails to load, the map falls back to OpenStreetMap.
 - The OSM tile URL can be replaced with `VITE_MAP_TILE_URL`.
 - A single drive returns at most about 400 simplified track points to avoid loading tens of thousands of positions on a phone.
@@ -513,6 +544,7 @@ None of the endpoints require login.
 - The title-bar refresh clears `localStorage` (except `xtesla:cache:district:*`), `sessionStorage`, Cache Storage, and registered Service Workers, then reloads the page.
 - Visited provinces and cities are derived from drive start and destination endpoints. TeslaMate's resolved address hierarchy is used when present; otherwise the backend resolves the endpoint coordinates through AMap. A city's map position is the average of its endpoint coordinates.
 - Visits are collapsed by calendar day: multiple drives through the same city on one day count as one visit day.
+- Sentry records come from the WeChat TeslaMate bot's local SQLite `sentry_logs`, not TeslaMate PostgreSQL. The backend copies the database to `/tmp` and queries it read-only, merging triggers with the same address and gaps of at most 30 minutes into sessions. It does not call external map or geocoding services and does not log addresses.
 
 ## Security model
 
@@ -525,5 +557,5 @@ None of the endpoints require login.
 - The frontend contains no database credentials. All database queries run in the Go backend.
 - `.env` contains database passwords, the TeslaMate encryption key, and the Grafana password. It is ignored by `.gitignore`; never commit it.
 - The host-prebuild runtime image is based on `docker.1ms.run/library/alpine:latest`. It contains only the static binary, frontend assets, CA certificates, and timezone data; it does not contain the Go toolchain or Node.js.
-- The full Docker-only build uses `scratch` for the final stage, further reducing image size and attack surface.
+- The in-Docker build uses `scratch` for the final stage, further reducing image size and attack surface.
 - A true offline PWA requires HTTPS. Without trusted HTTPS, the app still provides a responsive web UI and a home-screen shortcut.

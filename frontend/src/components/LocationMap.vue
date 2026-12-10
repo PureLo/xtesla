@@ -10,6 +10,7 @@ const ACCENT_COLOR = '#d81f2a'
 const START_COLOR = '#168a4b'
 const PLACE_COLOR = '#4f7d5f'
 const PLACE_MASK_COLOR = '#4f7d5f'
+const CHARGE_COLOR = '#be8a32'
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 const DISTRICT_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
 const DISTRICT_CACHE_PREFIX = 'xtesla:cache:district:v2:'
@@ -26,6 +27,14 @@ interface MapPlace {
   lng: number
 }
 
+interface MapMarker {
+  name?: string
+  label?: string
+  lat: number
+  lng: number
+  color?: string
+}
+
 const props = withDefaults(
   defineProps<{
     lat: number | null
@@ -33,7 +42,11 @@ const props = withDefaults(
     points?: MapPoint[]
     tracks?: MapPoint[][]
     places?: MapPlace[]
+    markers?: MapMarker[]
+    markerUnit?: string
+    markerActionLabel?: string
     height?: string
+    placePadding?: number
     showEndpoints?: boolean
     heading?: number | null
     trackColor?: string
@@ -42,15 +55,24 @@ const props = withDefaults(
     points: () => [],
     tracks: () => [],
     places: () => [],
+    markers: () => [],
+    markerUnit: '',
+    markerActionLabel: '查看',
     height: '190px',
+    placePadding: 0,
     showEndpoints: false,
     heading: null,
     trackColor: ACCENT_COLOR,
   },
 )
 
+const emit = defineEmits<{
+  'marker-open': [index: number]
+}>()
+
 const mapElement = ref<HTMLDivElement | null>(null)
 const expanded = ref(false)
+const selectedMarkerIndex = ref<number | null>(null)
 const engine = ref<'loading' | 'amap' | 'leaflet'>('loading')
 const loadWarning = ref('')
 
@@ -61,10 +83,15 @@ let leafletOverlays: L.LayerGroup | null = null
 let bodyOverflow = ''
 let placeMaskVersion = 0
 let leafletMaskVersion = 0
+let lastMarkerClickAt = 0
 
 const districtBoundaryCache = new Map<string, number[][][]>()
 
 const hasCenter = computed(() => props.lat != null && props.lng != null)
+const selectedMarker = computed(() => {
+  const index = selectedMarkerIndex.value
+  return index == null ? null : props.markers[index] ?? null
+})
 const engineLabel = computed(() => {
   if (engine.value === 'amap') {
     return '高德地图'
@@ -95,6 +122,18 @@ function markerHTML(label: string, color: string): string {
   return `<div style="display:flex;width:24px;height:24px;align-items:center;justify-content:center;border-radius:50%;background:${color};border:2px solid #fff;color:#fff;font-size:10px;font-weight:700;box-shadow:0 3px 10px rgba(0,0,0,.25)">${label}</div>`
 }
 
+function markerLabel(marker: MapMarker, index: number): string {
+  return marker.label?.trim() || String(index + 1)
+}
+
+function chargeMarkerHTML(
+  label: string,
+  index: number,
+  color = CHARGE_COLOR,
+): string {
+  return `<div data-map-marker-index="${index}" style="display:inline-flex;align-items:center;gap:3px;padding:3px 7px;border:2px solid #fff;border-radius:999px;background:${color};color:#fff;font-size:10px;font-weight:700;line-height:1;white-space:nowrap;box-shadow:0 3px 10px rgba(18,24,38,.28);pointer-events:auto;cursor:pointer"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 5 14h5l-1 8 8-12h-5l1-8Z"/></svg>${escapeHTML(label)}</div>`
+}
+
 function vehicleMarkerHTML(heading: number | null | undefined): string {
   const rotation =
     typeof heading === 'number' && Number.isFinite(heading) ? heading : 0
@@ -113,6 +152,47 @@ function escapeHTML(value: string): string {
         "'": '&#39;',
       })[character] ?? character,
   )
+}
+
+function selectMarker(index: number) {
+  selectedMarkerIndex.value = index
+  lastMarkerClickAt = performance.now()
+}
+
+function handleSurfaceClick(event: MouseEvent) {
+  const target = (event.target as HTMLElement | null)?.closest(
+    '[data-map-marker-index]',
+  )
+  if (!target) {
+    return
+  }
+  event.stopPropagation()
+  selectMarker(Number(target.getAttribute('data-map-marker-index')))
+}
+
+function handleSurfaceTouchEnd(event: TouchEvent) {
+  const target = (event.target as HTMLElement | null)?.closest(
+    '[data-map-marker-index]',
+  )
+  if (!target) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  selectMarker(Number(target.getAttribute('data-map-marker-index')))
+}
+
+function handleMapClick() {
+  if (performance.now() - lastMarkerClickAt < 350) {
+    return
+  }
+  void openFullscreen()
+}
+
+function openSelectedMarker() {
+  if (selectedMarkerIndex.value != null) {
+    emit('marker-open', selectedMarkerIndex.value)
+  }
 }
 
 function cityMarkerHTML(place: MapPlace, transform = ''): string {
@@ -159,9 +239,7 @@ function initAMap(AMap: AMapNamespace) {
     viewMode: '2D',
     resizeEnable: true,
   })
-  amap.on('click', () => {
-    void openFullscreen()
-  })
+  amap.on('click', handleMapClick)
   renderAMap()
 }
 
@@ -177,6 +255,11 @@ function renderAMap() {
 
   if (props.places.length > 0) {
     renderAMapPlaces()
+    return
+  }
+
+  if (props.markers.length > 0) {
+    renderAMapMarkers()
     return
   }
 
@@ -235,6 +318,38 @@ function renderAMap() {
   amap.add(marker)
   amapOverlays.push(marker)
   amap.setZoomAndCenter(16, positions[0])
+}
+
+function renderAMapMarkers() {
+  if (!amap) {
+    return
+  }
+  const AMap = window.AMap
+  const overlays = props.markers.map((marker, index) => {
+    const position = wgs84ToGcj02(marker.lat, marker.lng)
+    const overlay = new AMap.Marker({
+      position: [position.lng, position.lat],
+      anchor: 'center',
+      content: chargeMarkerHTML(
+        markerLabel(marker, index),
+        index,
+        marker.color,
+      ),
+      zIndex: 130 + index,
+    })
+    overlay.on('click', () => selectMarker(index))
+    return overlay
+  })
+  if (overlays.length === 0) {
+    return
+  }
+  amap.add(overlays)
+  amapOverlays.push(...overlays)
+  if (overlays.length === 1) {
+    amap.setZoomAndCenter(15, overlays[0].getPosition())
+    return
+  }
+  amap.setFitView(overlays, false, [32, 32, 32, 32], 15)
 }
 
 function renderAMapTracks() {
@@ -308,7 +423,8 @@ function renderAMapPlaces() {
   }
   amap.add(overlays)
   amapOverlays.push(...overlays)
-  amap.setFitView(overlays, false, [70, 70, 70, 70], 12)
+  const padding = props.placePadding > 0 ? props.placePadding : 70
+  amap.setFitView(overlays, false, [padding, padding, padding, padding], 12)
   void addAMapCityMasks(AMap, maskVersion)
 }
 
@@ -422,9 +538,7 @@ function initLeaflet() {
     attribution: '&copy; OpenStreetMap',
   }).addTo(leafletMap)
   leafletOverlays = L.layerGroup().addTo(leafletMap)
-  leafletMap.on('click', () => {
-    void openFullscreen()
-  })
+  leafletMap.on('click', handleMapClick)
   renderLeaflet()
 }
 
@@ -438,6 +552,11 @@ function renderLeaflet() {
 
   if (props.places.length > 0) {
     renderLeafletPlaces(maskVersion)
+    return
+  }
+
+  if (props.markers.length > 0) {
+    renderLeafletMarkers()
     return
   }
 
@@ -499,6 +618,40 @@ function renderLeaflet() {
     icon: arrowIcon,
     interactive: false,
   }).addTo(leafletOverlays)
+}
+
+function renderLeafletMarkers() {
+  if (!leafletMap || !leafletOverlays) {
+    return
+  }
+  const bounds = L.latLngBounds([])
+  props.markers.forEach((marker, index) => {
+    const icon = L.divIcon({
+      className: '',
+      html: chargeMarkerHTML(
+        markerLabel(marker, index),
+        index,
+        marker.color,
+      ),
+      iconSize: [1, 1],
+      iconAnchor: [0, 0],
+      popupAnchor: [0, 0],
+    })
+    L.marker([marker.lat, marker.lng], {
+      icon,
+      interactive: true,
+    })
+      .on('click', () => selectMarker(index))
+      .addTo(leafletOverlays!)
+    bounds.extend([marker.lat, marker.lng])
+  })
+  if (!bounds.isValid() || !leafletMap) {
+    return
+  }
+  leafletMap.fitBounds(bounds, {
+    padding: [36, 36],
+    maxZoom: 15,
+  })
 }
 
 function renderLeafletTracks() {
@@ -564,8 +717,9 @@ function renderLeafletPlaces(maskVersion: number) {
     bounds.extend([place.lat, place.lng])
   }
   if (bounds.isValid()) {
+    const padding = props.placePadding > 0 ? props.placePadding : 48
     leafletMap.fitBounds(bounds, {
-      padding: [48, 48],
+      padding: [padding, padding],
       maxZoom: 12,
     })
   }
@@ -658,9 +812,17 @@ watch(
     props.points,
     props.tracks,
     props.places,
+    props.markers,
     props.trackColor,
   ],
   () => {
+    if (
+      selectedMarkerIndex.value != null &&
+      (props.markers.length === 0 ||
+        selectedMarkerIndex.value >= props.markers.length)
+    ) {
+      selectedMarkerIndex.value = null
+    }
     render()
   },
   { deep: true },
@@ -686,17 +848,21 @@ onBeforeUnmount(() => {
     class="map-shell"
     :class="{ expanded }"
     :style="{ '--map-height': height }"
+    @click.capture="handleSurfaceClick"
+    @touchend.capture="handleSurfaceTouchEnd"
   >
     <div ref="mapElement" class="map-canvas"></div>
     <button
-      v-if="!expanded"
+      v-if="!expanded && props.markers.length === 0"
       class="map-open-guard"
       type="button"
       aria-label="全屏查看地图"
       @click="openFullscreen"
     ></button>
     <span class="map-engine" :title="engineTitle">{{ engineLabel }}</span>
-    <span v-if="!expanded" class="map-expand-hint">点击全屏</span>
+    <span v-if="!expanded && !selectedMarker" class="map-expand-hint">
+      点击全屏
+    </span>
     <button
       v-if="expanded"
       class="map-close"
@@ -705,6 +871,21 @@ onBeforeUnmount(() => {
       @click.stop="closeFullscreen"
     >
       关闭
+    </button>
+    <button
+      v-if="selectedMarker"
+      class="map-marker-popup"
+      type="button"
+      :style="{ '--marker-color': selectedMarker.color || CHARGE_COLOR }"
+      @click.stop="openSelectedMarker"
+    >
+      <span class="map-marker-popup-count">
+        {{ selectedMarker.label }} {{ markerUnit }}
+      </span>
+      <strong>{{ selectedMarker.name || '已选地点' }}</strong>
+      <span class="map-marker-popup-action">
+        {{ markerActionLabel }} ›
+      </span>
     </button>
     <span v-if="loadWarning" class="map-warning">{{ loadWarning }}</span>
   </div>
@@ -799,5 +980,48 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(12px);
   font-size: 12px;
   font-weight: 600;
+}
+
+.map-marker-popup {
+  position: absolute;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 550;
+  display: flex;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 11px;
+  border: 1px solid rgba(18, 24, 38, 0.08);
+  border-radius: 12px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 22px rgba(18, 24, 38, 0.18);
+  text-align: left;
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
+}
+
+.map-marker-popup-count {
+  color: var(--marker-color, var(--state-charge-ink));
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.map-marker-popup strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-marker-popup-action {
+  color: var(--marker-color, var(--state-charge-ink));
+  font-size: 9px;
+  font-weight: 700;
 }
 </style>

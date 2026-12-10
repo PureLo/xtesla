@@ -1,11 +1,13 @@
+# Single source of truth for the Compose project name. The in-Docker build
+# overlay (docker-compose.build.yml) inherits it from this file.
 name: xtesla
 
 services:
-  mobile-web:
+  web:
     build:
       context: .
       dockerfile: Dockerfile.runtime
-    image: xtesla-mobile-web:local
+    image: xtesla:local
     restart: unless-stopped
     environment:
       LISTEN_ADDR: ":8080"
@@ -16,9 +18,12 @@ services:
       DATABASE_USER: "${DATABASE_USER:-teslamate_ro}"
       DATABASE_PASS: "${DATABASE_PASS:?set DATABASE_PASS in .env}"
       AMAP_WEB_SERVICE_KEY: "${AMAP_WEB_SERVICE_KEY:-}"
+      SENTRY_DB_PATH: "/wemate/data.db"
       TZ: "${APP_TIMEZONE:-Asia/Shanghai}"
     ports:
       - "${WEB_PORT:-8088}:8080"
+    volumes:
+      - "${WEMATE_DATA_DIR:-./import/wemate}:/wemate:ro"
     networks:
       - teslamate
     read_only: true

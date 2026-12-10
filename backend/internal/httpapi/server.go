@@ -25,6 +25,7 @@ var (
 type Server struct {
 	cfg          config.Config
 	store        *store.Store
+	sentry       *store.SentryReader
 	mux          *http.ServeMux
 	log          *slog.Logger
 	footprintsMu sync.Mutex
@@ -35,6 +36,7 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server
 	server := &Server{
 		cfg:        cfg,
 		store:      dataStore,
+		sentry:     store.NewSentryReader(cfg.SentryDBPath, cfg.Location),
 		mux:        http.NewServeMux(),
 		log:        logger,
 		footprints: make(map[int]footprintsCacheEntry),
@@ -44,7 +46,13 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.recoverer(s.logRequests(s.securityHeaders(s.requireAllowedHost(s.mux))))
+	return s.recoverer(
+		s.logRequests(
+			s.securityHeaders(
+				s.requireAllowedHost(s.gzipAPI(s.mux)),
+			),
+		),
+	)
 }
 
 func (s *Server) routes() {
@@ -52,12 +60,18 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/vehicles", s.handleVehicles)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/status", s.handleVehicleStatus)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/battery-range", s.handleVehicleBatteryRange)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/drives", s.handleVehicleDrives)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/stats", s.handleVehicleStats)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/calendar", s.handleVehicleCalendar)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/tracks", s.handleVehicleTracks)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/footprints", s.handleVehicleFootprints)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/sentry", s.handleVehicleSentry)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/sentry/alert", s.handleVehicleSentryAlert)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/charges", s.handleVehicleCharges)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/charges/map", s.handleVehicleChargeMap)
 	s.mux.HandleFunc("GET /api/drives/{id}", s.handleDrive)
+	s.mux.HandleFunc("GET /api/charges/{id}", s.handleCharge)
 	s.mux.HandleFunc("GET /api/geocode/reverse", s.handleReverseGeocode)
 	s.mux.HandleFunc("GET /api/geocode/district", s.handleDistrict)
 

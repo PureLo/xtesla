@@ -64,6 +64,46 @@ func (s *Server) handleVehicleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
+func (s *Server) handleVehicleBatteryRange(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if startDate == "" || endDate == "" {
+		writeError(w, http.StatusBadRequest, "缺少日期范围")
+		return
+	}
+	start, startErr := time.Parse("2006-01-02", startDate)
+	end, endErr := time.Parse("2006-01-02", endDate)
+	if startErr != nil || endErr != nil {
+		writeError(w, http.StatusBadRequest, "日期格式无效")
+		return
+	}
+	if start.After(end) {
+		writeError(w, http.StatusBadRequest, "日期范围无效")
+		return
+	}
+	limit := parseIntQuery(r, "limit", 240, 60, 600)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	history, err := s.store.BatteryRangeHistory(
+		ctx,
+		carID,
+		startDate,
+		endDate,
+		limit,
+	)
+	if err != nil {
+		s.internalError(w, "vehicle battery range", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, history)
+}
+
 func (s *Server) handleVehicleDrives(w http.ResponseWriter, r *http.Request) {
 	carID, ok := parseID(w, r.PathValue("id"))
 	if !ok {
@@ -205,6 +245,198 @@ func (s *Server) handleVehicleTracks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, tracks)
+}
+
+func (s *Server) handleVehicleSentry(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	days := parseIntQuery(r, "days", 7, 0, 3650)
+	limit := parseIntQuery(r, "limit", 30, 1, 100)
+	offset := parseIntQuery(r, "offset", 0, 0, 100000)
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if startDate != "" || endDate != "" {
+		if startDate == "" || endDate == "" {
+			writeError(w, http.StatusBadRequest, "缺少日期范围")
+			return
+		}
+		start, startErr := time.Parse("2006-01-02", startDate)
+		end, endErr := time.Parse("2006-01-02", endDate)
+		if startErr != nil || endErr != nil || start.After(end) {
+			writeError(w, http.StatusBadRequest, "日期范围无效")
+			return
+		}
+		days = 0
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	if _, err := s.store.GetVehicle(ctx, carID); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "车辆不存在")
+		return
+	} else if err != nil {
+		s.internalError(w, "vehicle sentry", err)
+		return
+	}
+
+	page, err := s.sentry.PageRange(
+		ctx,
+		days,
+		startDate,
+		endDate,
+		limit,
+		offset,
+	)
+	if err != nil {
+		s.internalError(w, "vehicle sentry", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleVehicleSentryAlert(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	if _, err := s.store.GetVehicle(ctx, carID); errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "车辆不存在")
+		return
+	} else if err != nil {
+		s.internalError(w, "vehicle sentry alert", err)
+		return
+	}
+
+	lastDriveEnd, err := s.store.LastDriveEnd(ctx, carID)
+	if err != nil {
+		s.internalError(w, "vehicle last drive", err)
+		return
+	}
+	if lastDriveEnd == nil {
+		writeJSON(w, http.StatusOK, store.SentryAlert{
+			Available: false,
+			Reason:    "暂无已完成的行程",
+		})
+		return
+	}
+
+	alert, err := s.sentry.AlertAfter(ctx, *lastDriveEnd)
+	if err != nil {
+		s.internalError(w, "vehicle sentry alert", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, alert)
+}
+
+func (s *Server) handleVehicleCharges(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	limit := parseIntQuery(r, "limit", 20, 1, 50)
+	offset := parseIntQuery(r, "offset", 0, 0, 100000)
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if date := r.URL.Query().Get("date"); date != "" {
+		startDate = date
+		endDate = date
+	}
+	if startDate != "" {
+		if _, err := time.Parse("2006-01-02", startDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if endDate != "" {
+		if _, err := time.Parse("2006-01-02", endDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if startDate != "" && endDate != "" && startDate > endDate {
+		writeError(w, http.StatusBadRequest, "开始日期不能晚于结束日期")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	page, err := s.store.ListCharges(
+		ctx,
+		carID,
+		startDate,
+		endDate,
+		limit,
+		offset,
+	)
+	if err != nil {
+		s.internalError(w, "list charges", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, page)
+}
+
+func (s *Server) handleVehicleChargeMap(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	startDate := r.URL.Query().Get("start")
+	endDate := r.URL.Query().Get("end")
+	if startDate != "" {
+		if _, err := time.Parse("2006-01-02", startDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if endDate != "" {
+		if _, err := time.Parse("2006-01-02", endDate); err != nil {
+			writeError(w, http.StatusBadRequest, "日期格式无效")
+			return
+		}
+	}
+	if startDate != "" && endDate != "" && startDate > endDate {
+		writeError(w, http.StatusBadRequest, "开始日期不能晚于结束日期")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	chargeMap, err := s.store.ChargeMap(ctx, carID, startDate, endDate)
+	if err != nil {
+		s.internalError(w, "charge map", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, chargeMap)
+}
+
+func (s *Server) handleCharge(w http.ResponseWriter, r *http.Request) {
+	chargeID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
+	defer cancel()
+
+	detail, err := s.store.ChargeByID(ctx, chargeID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "充电记录不存在")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "charge detail", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
 }
 
 func (s *Server) internalError(w http.ResponseWriter, operation string, err error) {

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { api } from '../api'
+import { readCacheStale, writeCache } from '../cache'
 import DriveChart from '../components/DriveChart.vue'
 import LocationMap from '../components/LocationMap.vue'
 import { enrichDriveAddresses } from '../geocode'
@@ -24,6 +25,8 @@ const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const detail = ref<DriveDetail | null>(null)
+const DRIVE_DETAIL_CACHE_TTL = 10 * 60 * 1000
+const DRIVE_DETAIL_STALE_TTL = 2 * 60 * 60 * 1000
 
 const avgSpeed = computed(() =>
   detail.value ? averageSpeed(detail.value.drive) : null,
@@ -59,8 +62,19 @@ async function loadDrive() {
     return
   }
   error.value = ''
+  const key = `xtesla:cache:drive:v2:${driveID}`
+  const cached = readCacheStale<DriveDetail>(
+    key,
+    DRIVE_DETAIL_STALE_TTL,
+  )
+  if (cached) {
+    detail.value = cached
+    loading.value = false
+  }
   try {
-    detail.value = await api.drive(driveID)
+    const fresh = await api.drive(driveID)
+    detail.value = fresh
+    writeCache(key, fresh, DRIVE_DETAIL_CACHE_TTL)
     void enrichDriveAddresses([detail.value.drive])
   } catch (loadError) {
     error.value = loadError instanceof Error ? loadError.message : '加载失败'
@@ -78,10 +92,35 @@ onMounted(loadDrive)
   <section class="view">
     <RouterLink to="/drives" class="back-link">‹ 返回行程</RouterLink>
 
-    <div v-if="loading" class="state-card">
-      <span class="spinner"></span>
-      <p>正在读取行程详情...</p>
-    </div>
+    <template v-if="loading">
+      <article class="card detail-route-skeleton">
+        <div class="skeleton-record-route">
+          <span class="skeleton skeleton-pin"></span>
+          <span class="skeleton skeleton-line skeleton-record-place"></span>
+        </div>
+        <span class="skeleton detail-route-line"></span>
+        <div class="skeleton-record-route">
+          <span class="skeleton skeleton-pin"></span>
+          <span class="skeleton skeleton-line skeleton-record-place short"></span>
+        </div>
+      </article>
+      <div class="metric-grid detail-metrics">
+        <article
+          v-for="index in 4"
+          :key="index"
+          class="metric-card card detail-metric-skeleton"
+        >
+          <span class="skeleton skeleton-line"></span>
+          <strong class="skeleton skeleton-line"></strong>
+        </article>
+      </div>
+      <article class="card">
+        <div class="section-head">
+          <h2>行程轨迹</h2>
+        </div>
+        <span class="skeleton detail-map-skeleton"></span>
+      </article>
+    </template>
 
     <div v-else-if="error" class="state-card error-state">
       <p>{{ error }}</p>
@@ -89,11 +128,6 @@ onMounted(loadDrive)
     </div>
 
     <template v-else-if="detail">
-      <header class="detail-head">
-        <p class="eyebrow">TRIP #{{ detail.drive.id }}</p>
-        <h1>行程详情</h1>
-      </header>
-
       <article class="card trip-route-card">
         <div class="trip-route-stop">
           <span class="trip-route-marker start" aria-hidden="true">起</span>

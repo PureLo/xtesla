@@ -1,0 +1,19 @@
+# Overlay for the in-Docker build. Always merge it with the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# The base file owns the project name and the shared service definition.
+# This overlay only overrides how the image is built.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        GO_IMAGE: "${GO_IMAGE:-golang:alpine}"
+        NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}"
+        GOPROXY: "${GOPROXY:-https://proxy.golang.org,direct}"
+        VITE_MAP_TILE_URL: "${VITE_MAP_TILE_URL:-}"
+        VITE_AMAP_KEY: "${VITE_AMAP_KEY:-}"
+        VITE_AMAP_SECURITY_CODE: "${VITE_AMAP_SECURITY_CODE:-}"
+    image: xtesla:build

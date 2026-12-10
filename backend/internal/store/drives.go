@@ -83,14 +83,22 @@ func (s *Store) ListDrives(
 	}
 
 	var (
-		total           int
-		totalDistanceKM float64
+		total            int
+		totalDistanceKM  float64
+		totalDurationMin int64
+		activeDays       int
 	)
 	if err := s.pool.QueryRow(
 		ctx,
-		`SELECT count(*), coalesce(sum(d.distance), 0) FROM drives d WHERE `+where,
+		`SELECT
+			count(*),
+			coalesce(sum(d.distance), 0)::float8,
+			coalesce(sum(d.duration_min), 0)::bigint,
+			count(DISTINCT ((d.start_date AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Shanghai')::date)
+		FROM drives d
+		WHERE `+where,
 		args...,
-	).Scan(&total, &totalDistanceKM); err != nil {
+	).Scan(&total, &totalDistanceKM, &totalDurationMin, &activeDays); err != nil {
 		return DrivePage{}, err
 	}
 
@@ -125,13 +133,33 @@ func (s *Store) ListDrives(
 	}
 
 	return DrivePage{
-		Items:           items,
-		Total:           total,
-		TotalDistanceKM: totalDistanceKM,
-		Limit:           limit,
-		Offset:          offset,
-		HasMore:         offset+len(items) < total,
+		Items:            items,
+		Total:            total,
+		TotalDistanceKM:  totalDistanceKM,
+		TotalDurationMin: totalDurationMin,
+		ActiveDays:       activeDays,
+		Limit:            limit,
+		Offset:           offset,
+		HasMore:          offset+len(items) < total,
 	}, nil
+}
+
+func (s *Store) LastDriveEnd(ctx context.Context, carID int) (*time.Time, error) {
+	var endDate time.Time
+	err := s.pool.QueryRow(ctx, `
+		SELECT end_date
+		FROM drives
+		WHERE car_id = $1 AND end_date IS NOT NULL
+		ORDER BY end_date DESC
+		LIMIT 1`, carID).Scan(&endDate)
+	if isNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	normalized := normalizeTime(endDate)
+	return &normalized, nil
 }
 
 func (s *Store) DriveByID(ctx context.Context, driveID int) (DriveDetail, error) {

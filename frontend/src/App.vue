@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { useTopbarRefresh } from './refresh'
 
 const route = useRoute()
 const { refreshBusy, refreshPage } = useTopbarRefresh()
+const pageTitle = computed(() => (route.meta.title as string | undefined) ?? '')
 
 const isDrives = computed(() => route.path.startsWith('/drives'))
-const isStats = computed(() => route.path === '/stats')
-const isFootprints = computed(() => route.path === '/footprints')
+const isCharges = computed(() => route.path.startsWith('/charges'))
+const isStats = computed(
+  () => route.path === '/stats' || route.path === '/footprints',
+)
+
+watchEffect(() => {
+  document.title = pageTitle.value ? `${pageTitle.value} · xtesla` : 'xtesla'
+})
 </script>
 
 <template>
@@ -16,7 +23,9 @@ const isFootprints = computed(() => route.path === '/footprints')
     <header class="topbar">
       <div class="brand">
         <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true" />
-        <span>xtesla</span>
+        <span class="brand-name">xtesla</span>
+        <span v-if="pageTitle" class="brand-sep" aria-hidden="true"></span>
+        <h1 v-if="pageTitle" class="topbar-title">{{ pageTitle }}</h1>
       </div>
       <div class="topbar-actions">
         <button
@@ -44,6 +53,7 @@ const isFootprints = computed(() => route.path === '/footprints')
           :class="{
             'stats-page': viewRoute.path === '/stats',
             'footprints-page': viewRoute.path === '/footprints',
+            'sentry-page': viewRoute.path === '/sentry',
           }"
         >
           <component :is="Component" />
@@ -55,7 +65,12 @@ const isFootprints = computed(() => route.path === '/footprints')
       <RouterLink
         to="/"
         class="tab"
-        :class="{ active: !isDrives && !isStats && !isFootprints }"
+        :class="{
+          active:
+            !isDrives &&
+            !isCharges &&
+            !isStats,
+        }"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -72,15 +87,14 @@ const isFootprints = computed(() => route.path === '/footprints')
         <span>行程</span>
       </RouterLink>
       <RouterLink
-        to="/footprints"
-        class="tab"
-        :class="{ active: isFootprints }"
+        to="/charges"
+        class="tab charges-tab"
+        :class="{ active: isCharges }"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 21s7-5.2 7-11a7 7 0 1 0-14 0c0 5.8 7 11 7 11Z" />
-          <circle cx="12" cy="10" r="2.2" />
+          <path d="M13 2 5 14h5l-1 8 8-12h-5l1-8Z" />
         </svg>
-        <span>足迹</span>
+        <span>充电</span>
       </RouterLink>
       <RouterLink
         to="/stats"

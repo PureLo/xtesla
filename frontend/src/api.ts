@@ -1,8 +1,14 @@
 import type {
+  BatteryRangeHistory,
   CalendarStats,
+  ChargeDetail,
+  ChargeMap,
+  ChargePage,
   DriveDetail,
   DrivePage,
   Footprints,
+  SentryAlert,
+  SentryPage,
   Stats,
   TrackRange,
   Vehicle,
@@ -50,6 +56,21 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   vehicles: () => request<Vehicle[]>('/api/vehicles'),
   status: (vehicleID: number) => request<VehicleStatus>(`/api/vehicles/${vehicleID}/status`),
+  batteryRange: (
+    vehicleID: number,
+    start: string,
+    end: string,
+    limit = 240,
+  ) => {
+    const params = new URLSearchParams({
+      start,
+      end,
+      limit: String(limit),
+    })
+    return request<BatteryRangeHistory>(
+      `/api/vehicles/${vehicleID}/battery-range?${params.toString()}`,
+    )
+  },
   drives: (
     vehicleID: number,
     limit: number,
@@ -72,6 +93,35 @@ export const api = {
     )
   },
   drive: (driveID: number) => request<DriveDetail>(`/api/drives/${driveID}`),
+  charges: (
+    vehicleID: number,
+    limit: number,
+    offset: number,
+    start = '',
+    end = '',
+  ) => {
+    const params = new URLSearchParams({
+      limit: String(limit),
+      offset: String(offset),
+    })
+    if (start) {
+      params.set('start', start)
+    }
+    if (end) {
+      params.set('end', end)
+    }
+    return request<ChargePage>(
+      `/api/vehicles/${vehicleID}/charges?${params.toString()}`,
+    )
+  },
+  chargeMap: (vehicleID: number, start: string, end: string) => {
+    const params = new URLSearchParams({ start, end })
+    return request<ChargeMap>(
+      `/api/vehicles/${vehicleID}/charges/map?${params.toString()}`,
+    )
+  },
+  charge: (chargeID: number) =>
+    request<ChargeDetail>(`/api/charges/${chargeID}`),
   stats: (vehicleID: number, months = 6) =>
     request<Stats>(`/api/vehicles/${vehicleID}/stats?months=${months}`),
   calendar: (vehicleID: number, year: number, month: number) =>
@@ -88,4 +138,29 @@ export const api = {
     request<Footprints>(
       `/api/vehicles/${vehicleID}/footprints${refresh ? '?refresh=1' : ''}`,
     ),
+  sentry: (
+    vehicleID: number,
+    days: number,
+    limit: number,
+    offset: number,
+    start = '',
+    end = '',
+  ) => {
+    const params = new URLSearchParams({
+      days: String(days),
+      limit: String(limit),
+      offset: String(offset),
+    })
+    if (start) {
+      params.set('start', start)
+    }
+    if (end) {
+      params.set('end', end)
+    }
+    return request<SentryPage>(
+      `/api/vehicles/${vehicleID}/sentry?${params.toString()}`,
+    )
+  },
+  sentryAlert: (vehicleID: number) =>
+    request<SentryAlert>(`/api/vehicles/${vehicleID}/sentry/alert`),
 }
