@@ -187,6 +187,20 @@ small {
   opacity: 0.58;
 }
 
+.app-shell.comfortable-controls .topbar-title {
+  font-size: 17px;
+}
+
+.app-shell.comfortable-controls .topbar-refresh {
+  position: relative;
+}
+
+.app-shell.comfortable-controls .topbar-refresh::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
 .topbar-refresh.spinning svg {
   animation: spin 0.8s linear infinite;
 }
@@ -4242,13 +4256,6 @@ h2 {
   background: var(--sentry-accent);
 }
 
-.sentry-note {
-  margin: 8px 2px 0;
-  color: var(--muted-2);
-  font-size: 8px;
-  line-height: 1.45;
-}
-
 .sentry-unavailable small {
   max-width: 260px;
   color: var(--muted-2);
@@ -5323,15 +5330,139 @@ h2 {
     font-size: 8px;
   }
 
-  .sentry-note {
-    flex: none;
-    margin-top: 4px;
-    font-size: 7px;
-    line-height: 1.3;
-  }
-
   .sentry-unavailable small {
     font-size: 8px;
+  }
+
+  .charges-view .range-toolbar {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .charges-view .range-tabs {
+    flex-basis: 100%;
+  }
+
+  .charges-view .range-tabs button,
+  .sentry-view .range-tabs button {
+    min-height: 44px;
+    padding: 10px 5px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+
+  .charges-view .range-meta {
+    width: 100%;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+  }
+
+  .charges-view .range-stat {
+    min-height: 64px;
+    gap: 2px;
+    padding: 7px 8px;
+  }
+
+  .charges-view .range-stat > span {
+    font-size: 9.5px;
+  }
+
+  .charges-view .range-stat strong {
+    font-size: 16px;
+  }
+
+  .charges-view .range-stat strong small {
+    font-size: 8.5px;
+  }
+
+  .charges-view .range-stat-foot {
+    display: none;
+  }
+
+  .charges-view .section-head > span {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .charges-view .charge-type.fast,
+  .charges-view .charge-type.slow,
+  .charges-view .charge-type.unknown {
+    padding: 3px 7px;
+    font-size: 10px;
+  }
+
+  .charges-view .charge-map-note {
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .sentry-view .sentry-back-link {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    padding: 10px 13px;
+    border-radius: 10px;
+    font-size: 12px;
+  }
+
+  .sentry-view .sentry-kpi {
+    min-height: 64px;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+
+  .sentry-view .sentry-kpi > span {
+    font-size: 10px;
+  }
+
+  .sentry-view .sentry-kpi strong {
+    font-size: 18px;
+  }
+
+  .sentry-view .sentry-kpi small {
+    color: var(--muted);
+    font-size: 9.5px;
+  }
+
+  .sentry-view .sentry-trend-axis {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .sentry-view .sentry-list-card .section-head > span,
+  .sentry-view .sentry-trend-card .section-head > span {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .sentry-view .sentry-event {
+    height: 58px;
+    padding: 0;
+  }
+
+  .sentry-view .sentry-event-date strong {
+    font-size: 12px;
+  }
+
+  .sentry-view .sentry-event-date small {
+    color: var(--muted);
+    font-size: 10px;
+  }
+
+  .sentry-view .sentry-event-body strong {
+    font-size: 12px;
+  }
+
+  .sentry-view .sentry-event-body span {
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+
+  .sentry-view .sentry-event-count {
+    padding: 4px 7px;
+    border-radius: 7px;
+    font-size: 10px;
   }
 
 }

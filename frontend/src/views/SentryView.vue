@@ -470,10 +470,6 @@ onMounted(() => {
             </button>
           </div>
           <p v-else class="empty-text">所选时间范围内没有哨兵触发记录</p>
-
-          <p class="sentry-note">
-            仅读取本机微信版 TeslaMate 的哨兵日志，不上传地址或位置。
-          </p>
         </article>
       </template>
 

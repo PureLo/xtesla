@@ -12,6 +12,9 @@ const isCharges = computed(() => route.path.startsWith('/charges'))
 const isStats = computed(
   () => route.path === '/stats' || route.path === '/footprints',
 )
+const comfortableControls = computed(
+  () => isCharges.value || route.path === '/sentry',
+)
 
 watchEffect(() => {
   document.title = pageTitle.value ? `${pageTitle.value} · xtesla` : 'xtesla'
@@ -19,7 +22,7 @@ watchEffect(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'comfortable-controls': comfortableControls }">
     <header class="topbar">
       <div class="brand">
         <img class="brand-mark" src="/favicon.svg" alt="" aria-hidden="true" />

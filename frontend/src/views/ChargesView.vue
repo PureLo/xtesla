@@ -117,33 +117,28 @@ function formatEnergyShare(value: number): string {
 
 const stats = computed(() => {
   const count = total.value
-  const averageDuration = count > 0 ? totalDurationMin.value / count : 0
   return [
     {
       key: 'charges',
       label: '充电次数',
       value: String(count),
       unit: '次',
-      foot: `${activeDays.value} 天有充电`,
     },
     {
       key: 'energy',
-      label: '快充/慢充 kWh',
+      label: '快/慢充 kWh',
       value: `${formatEnergyShare(fastEnergyKWh.value)}/${formatEnergyShare(slowEnergyKWh.value)}`,
-      foot: `合计 ${formatKWh(totalEnergyKWh.value)}`,
     },
     {
       key: 'duration',
       label: '充电时长',
       value: formatCompactDuration(totalDurationMin.value),
-      foot: `单次均 ${formatCompactDuration(averageDuration)}`,
     },
     {
       key: 'active-days',
       label: '活跃天数',
       value: String(activeDays.value),
       unit: '天',
-      foot: `共 ${count} 次`,
     },
   ]
 })
