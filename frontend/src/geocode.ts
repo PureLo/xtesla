@@ -1,4 +1,5 @@
 import type { ChargeSummary, DriveSummary } from './types'
+import { t } from './i18n'
 import { wgs84ToGcj02 } from './utils/geo'
 
 const MAX_CACHE_ENTRIES = 500
@@ -103,14 +104,14 @@ async function reverseGeocode(
 
   const request = runLimited(async () => {
     if (disabled) {
-      throw new Error('反向地理编码未启用')
+      throw new Error(t('error.geocodeDisabled'))
     }
     const point = wgs84ToGcj02(latitude, longitude)
     const response = await fetch(
       `/api/geocode/reverse?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`,
     )
     if (!response.ok) {
-      throw new Error('反向地理编码请求失败')
+      throw new Error(t('error.geocodeFailed'))
     }
     const payload = (await response.json()) as {
       enabled?: boolean
@@ -119,11 +120,11 @@ async function reverseGeocode(
     }
     if (payload.enabled === false) {
       disabled = true
-      throw new Error('反向地理编码未启用')
+      throw new Error(t('error.geocodeDisabled'))
     }
     const name = payload.address?.trim()
     if (!name || name === '[]') {
-      throw new Error('高德未返回地址')
+      throw new Error(t('error.geocodeNoAddress'))
     }
     const place = payload.name?.trim() || ''
     setCached(key, name, place)

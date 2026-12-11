@@ -14,6 +14,7 @@ import type {
   Vehicle,
   VehicleStatus,
 } from './types'
+import { t } from './i18n'
 
 const baseURL = import.meta.env.VITE_API_BASE ?? ''
 
@@ -38,7 +39,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
 
   if (!response.ok) {
-    let message = `请求失败（${response.status}）`
+    let message = t('error.requestFailed', { status: response.status })
     try {
       const body = (await response.json()) as { error?: string }
       if (body.error) {

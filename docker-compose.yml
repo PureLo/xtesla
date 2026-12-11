@@ -19,6 +19,10 @@ services:
       DATABASE_PASS: "${DATABASE_PASS:?set DATABASE_PASS in .env}"
       AMAP_WEB_SERVICE_KEY: "${AMAP_WEB_SERVICE_KEY:-}"
       SENTRY_DB_PATH: "/wemate/data.db"
+      MQTT_HOST: "${MQTT_HOST:-mosquitto}"
+      MQTT_PORT: "${MQTT_PORT:-1883}"
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
       TZ: "${APP_TIMEZONE:-Asia/Shanghai}"
     ports:
       - "${WEB_PORT:-8088}:8080"

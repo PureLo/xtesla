@@ -7,6 +7,7 @@ import FootprintsSummary from '../components/FootprintsSummary.vue'
 import MonthCalendar from '../components/MonthCalendar.vue'
 import { groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
+import { t, unitLabel } from '../i18n'
 import type {
   CalendarStats,
   DriveSummary,
@@ -18,10 +19,14 @@ import { usePageLoading } from '../refresh'
 import {
   driveEndLabel,
   driveStartLabel,
+  formatCompactDuration,
   formatDuration,
   formatKm,
+  formatMonthDay,
+  formatMonthName,
   formatNumber,
   formatTime,
+  formatWeekday,
 } from '../utils'
 import { loadPrimaryVehicle } from '../vehicles'
 
@@ -107,18 +112,16 @@ const dayDriveGroups = computed(() => groupShortDrives(dayDrives.value))
 
 const selectedDayLabel = computed(() => {
   if (!selectedDate.value) {
-    return '选择日期'
+    return t('stats.selectDate')
   }
-  const [, monthValue, dayValue] = selectedDate.value.split('-')
-  return `${Number(monthValue)} 月 ${Number(dayValue)} 日`
+  return formatMonthDay(selectedDate.value)
 })
 
 const selectedWeekday = computed(() => {
   if (!selectedDate.value) {
     return ''
   }
-  const date = new Date(`${selectedDate.value}T00:00:00`)
-  return new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
+  return formatWeekday(selectedDate.value)
 })
 
 async function loadCalendar(
@@ -147,7 +150,7 @@ async function loadCalendar(
   } catch (loadError) {
     if (version === requestVersion) {
       error.value =
-        loadError instanceof Error ? loadError.message : '加载失败'
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
     }
   } finally {
     if (version === requestVersion) {
@@ -188,7 +191,7 @@ async function loadStats() {
   try {
     const vehicle = await loadPrimaryVehicle()
     if (!vehicle) {
-      error.value = 'TeslaMate 中还没有车辆数据'
+      error.value = t('error.noVehicle')
       footprintsLoading.value = false
       return
     }
@@ -196,7 +199,8 @@ async function loadStats() {
     void loadFootprints(vehicleID)
     await loadCalendar(now.getFullYear(), now.getMonth() + 1)
   } catch (loadError) {
-    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    error.value =
+      loadError instanceof Error ? loadError.message : t('error.loadFailed')
     footprintsLoading.value = false
   } finally {
     loading.value = false
@@ -266,7 +270,7 @@ async function loadDayDrives() {
   } catch (loadError) {
     if (version === dayDrivesVersion) {
       dayDrivesError.value =
-        loadError instanceof Error ? loadError.message : '行程加载失败'
+        loadError instanceof Error ? loadError.message : t('error.drivesLoad')
     }
   } finally {
     if (version === dayDrivesVersion) {
@@ -294,24 +298,6 @@ function rangeShare(stats: StatsTotals | MonthStat, kind: StateKind): string {
   const value =
     kind === 'drive' ? drive : kind === 'charge' ? charge : park
   return `${(value / total) * 100}%`
-}
-
-function formatCompactDuration(minutes: number | null | undefined): string {
-  if (minutes == null || Number.isNaN(minutes)) {
-    return '--'
-  }
-  const value = Math.max(0, Math.round(minutes))
-  if (value < 60) {
-    return `${value} 分`
-  }
-  const hours = Math.floor(value / 60)
-  if (hours < 24) {
-    const rest = value % 60
-    return rest > 0 ? `${hours} 时 ${rest} 分` : `${hours} 时`
-  }
-  const days = Math.floor(hours / 24)
-  const restHours = hours % 24
-  return restHours > 0 ? `${days} 天 ${restHours} 时` : `${days} 天`
 }
 
 function formatRangeDelta(
@@ -358,7 +344,11 @@ onMounted(() => {
     <header class="view-head stats-head">
       <div class="stats-head-actions">
         <div class="stats-controls">
-          <div class="stats-mode-switch" role="tablist" aria-label="统计视图">
+          <div
+            class="stats-mode-switch"
+            role="tablist"
+            :aria-label="t('stats.modeAria')"
+          >
             <button
               type="button"
               role="tab"
@@ -366,7 +356,7 @@ onMounted(() => {
               :aria-selected="viewMode === 'year'"
               @click="viewMode = 'year'"
             >
-              年度
+              {{ t('stats.yearly') }}
             </button>
             <button
               type="button"
@@ -375,17 +365,17 @@ onMounted(() => {
               :aria-selected="viewMode === 'month'"
               @click="viewMode = 'month'"
             >
-              月度
+              {{ t('stats.monthly') }}
             </button>
           </div>
           <select
             class="year-select"
             :value="year"
-            aria-label="选择统计年份"
+            :aria-label="t('stats.selectYear')"
             @change="onYearChange"
           >
             <option v-for="item in yearOptions" :key="item" :value="item">
-              {{ item }} 年
+              {{ t('stats.yearOption', { year: item }) }}
             </option>
           </select>
         </div>
@@ -397,7 +387,9 @@ onMounted(() => {
       class="state-card error-state"
     >
       <p>{{ error }}</p>
-      <button class="button" type="button" @click="loadStats">重试</button>
+      <button class="button" type="button" @click="loadStats">
+        {{ t('common.retry') }}
+      </button>
     </div>
 
     <template v-else-if="calendar">
@@ -408,43 +400,54 @@ onMounted(() => {
         class="card state-overview async-reveal"
       >
         <div class="section-head">
-          <h2>车辆状态</h2>
+          <h2>{{ t('stats.vehicleStatus') }}</h2>
           <span>
-            {{ viewMode === 'year' ? '年度累计' : `${month} 月累计` }}
+            {{
+              viewMode === 'year'
+                ? t('stats.yearlyTotal')
+                : t('stats.monthTotal')
+            }}
           </span>
         </div>
         <div class="state-kpi-grid">
           <div class="state-kpi drive">
-            <span class="state-name"><i></i>行<em>续航损耗</em></span>
+            <span class="state-name">
+              <i></i>{{ t('stats.drive') }}<em>{{ t('stats.rangeLoss') }}</em>
+            </span>
             <strong>
               {{ formatRangeDelta(activeTotals.drive_range_loss_km, 'loss') }}
             </strong>
             <small>
               {{ formatCompactDuration(activeTotals.duration_min) }} ·
-              {{ activeTotals.drives }} 次行驶
+              {{ t('stats.drivesCount', { count: activeTotals.drives }) }}
             </small>
           </div>
           <RouterLink
             to="/charges"
             class="state-kpi charge"
-            aria-label="查看充电明细"
+            :aria-label="t('detail.chargingInfo')"
           >
-            <span class="state-name"><i></i>充<em>续航增加</em></span>
+            <span class="state-name">
+              <i></i>{{ t('stats.charge') }}<em>{{ t('stats.rangeGain') }}</em>
+            </span>
             <strong>
               {{ formatRangeDelta(activeTotals.charge_range_gain_km, 'gain') }}
             </strong>
             <small>
               {{ formatCompactDuration(activeTotals.charge_duration_min) }} ·
-              {{ activeTotals.charges }} 次充电
+              {{ t('stats.chargesCount', { count: activeTotals.charges }) }}
             </small>
           </RouterLink>
           <div class="state-kpi park">
-            <span class="state-name"><i></i>停<em>续航损耗</em></span>
+            <span class="state-name">
+              <i></i>{{ t('stats.park') }}<em>{{ t('stats.rangeLoss') }}</em>
+            </span>
             <strong>
               {{ formatRangeDelta(activeTotals.parked_range_loss_km, 'loss') }}
             </strong>
             <small>
-              {{ formatCompactDuration(activeTotals.parked_duration_min) }} 驻车
+              {{ formatCompactDuration(activeTotals.parked_duration_min) }}
+              {{ t('stats.parked') }}
             </small>
           </div>
         </div>
@@ -458,19 +461,21 @@ onMounted(() => {
         </div>
         <div class="state-overview-foot">
           <span>
-            行驶
+            {{ t('stats.driving') }}
             <strong>
               {{ formatKm(activeTotals.distance_km, viewMode === 'year' ? 0 : 1) }}
             </strong>
           </span>
           <span>
-            单次均
+            {{ t('stats.averageTrip') }}
             <strong>{{ formatKm(activeAverageTripDistance, 1) }}</strong>
           </span>
           <span v-if="viewMode === 'year'">
-            {{ activeMonthCount }} 个活跃月
+            {{ t('stats.activeMonths', { count: activeMonthCount }) }}
           </span>
-          <span v-else>{{ activeDayCount }} 天有行程</span>
+          <span v-else>
+            {{ t('stats.activeDays', { count: activeDayCount }) }}
+          </span>
         </div>
       </article>
 
@@ -484,10 +489,12 @@ onMounted(() => {
             <article class="card year-overview-card">
               <div class="section-head stats-panel-head">
                 <div>
-                  <p class="eyebrow">YEARLY OVERVIEW</p>
-                  <h2>{{ calendar.year }} 年月度概览</h2>
+                  <p class="eyebrow">{{ t('stats.yearlyEyebrow') }}</p>
+                  <h2>
+                    {{ t('stats.yearlyOverview', { year: calendar.year }) }}
+                  </h2>
                 </div>
-                <span>点击月份查看日历</span>
+                <span>{{ t('stats.clickMonth') }}</span>
               </div>
               <div class="year-month-grid">
                 <button
@@ -499,19 +506,44 @@ onMounted(() => {
                     empty: item.drives === 0 && item.charges === 0,
                   }"
                   type="button"
-                  :aria-label="`${item.month}，行 ${item.drives} 次，续航损耗 ${formatRangeDelta(item.drive_range_loss_km, 'loss')}，充 ${item.charges} 次，续航增加 ${formatRangeDelta(item.charge_range_gain_km, 'gain')}，停 ${formatCompactDuration(item.parked_duration_min)}，续航损耗 ${formatRangeDelta(item.parked_range_loss_km, 'loss')}，行驶 ${formatKm(item.distance_km)}`"
+                  :aria-label="
+                    t('stats.monthCardAria', {
+                      month: formatMonthName(Number(item.month.slice(5))),
+                      drives: item.drives,
+                      driveLoss: formatRangeDelta(
+                        item.drive_range_loss_km,
+                        'loss',
+                      ),
+                      charges: item.charges,
+                      chargeGain: formatRangeDelta(
+                        item.charge_range_gain_km,
+                        'gain',
+                      ),
+                      parked: formatCompactDuration(item.parked_duration_min),
+                      parkLoss: formatRangeDelta(
+                        item.parked_range_loss_km,
+                        'loss',
+                      ),
+                      distance: formatKm(item.distance_km),
+                    })
+                  "
                   @click="openMonth(Number(item.month.slice(5)))"
                 >
                   <span class="year-month-top">
-                    <span>{{ Number(item.month.slice(5)) }} 月</span>
-                    <small>{{ item.drives }} 次</small>
+                    <span>
+                      {{ formatMonthName(Number(item.month.slice(5))) }}
+                    </span>
+                    <small>
+                      {{ item.drives }} {{ unitLabel('unit.times', item.drives) }}
+                    </small>
                   </span>
                   <strong>{{ formatKm(item.distance_km, 1) }}</strong>
                   <span class="year-month-meter">
                     <i :style="{ width: monthBarWidth(item) }"></i>
                   </span>
                   <small class="year-month-duration">
-                    行驶 {{ formatDuration(item.duration_min) }}
+                    {{ t('stats.driving') }}
+                    {{ formatDuration(item.duration_min) }}
                   </small>
                   <span class="year-month-states">
                     <span
@@ -520,7 +552,8 @@ onMounted(() => {
                     >
                       <i :style="{ width: rangeShare(item, 'drive') }"></i>
                       <b>
-                        行 {{ formatRangeDelta(item.drive_range_loss_km, 'loss') }}
+                        {{ t('stats.driveShort') }}
+                        {{ formatRangeDelta(item.drive_range_loss_km, 'loss') }}
                       </b>
                     </span>
                     <span v-else class="year-month-state placeholder"></span>
@@ -530,7 +563,7 @@ onMounted(() => {
                     >
                       <i :style="{ width: rangeShare(item, 'charge') }"></i>
                       <b>
-                        充
+                        {{ t('stats.chargeShort') }}
                         {{ formatRangeDelta(item.charge_range_gain_km, 'gain') }}
                       </b>
                     </span>
@@ -541,7 +574,8 @@ onMounted(() => {
                     >
                       <i :style="{ width: rangeShare(item, 'park') }"></i>
                       <b>
-                        停 {{ formatRangeDelta(item.parked_range_loss_km, 'loss') }}
+                        {{ t('stats.parkShort') }}
+                        {{ formatRangeDelta(item.parked_range_loss_km, 'loss') }}
                       </b>
                     </span>
                     <span v-else class="year-month-state placeholder"></span>
@@ -570,13 +604,15 @@ onMounted(() => {
                 <strong>{{ formatKm(selectedDay?.distance_km ?? 0, 1) }}</strong>
               </div>
               <small>
-                {{ selectedDay?.drives ?? 0 }} 次 ·
+                {{ selectedDay?.drives ?? 0 }} {{ unitLabel('unit.times', selectedDay?.drives ?? 0) }} ·
                 {{ formatDuration(selectedDay?.duration_min ?? 0) }}
               </small>
             </div>
             <div class="selected-day-states">
               <div class="selected-day-state drive">
-                <span class="selected-day-state-label"><i></i>行</span>
+                <span class="selected-day-state-label">
+                  <i></i>{{ t('stats.driveShort') }}
+                </span>
                 <strong>
                   {{
                     formatRangeDelta(
@@ -586,12 +622,14 @@ onMounted(() => {
                   }}
                 </strong>
                 <small>
-                  {{ selectedDay?.drives ?? 0 }} 次 ·
+                  {{ selectedDay?.drives ?? 0 }} {{ unitLabel('unit.times', selectedDay?.drives ?? 0) }} ·
                   {{ formatCompactDuration(selectedDay?.duration_min ?? 0) }}
                 </small>
               </div>
               <div class="selected-day-state charge">
-                <span class="selected-day-state-label"><i></i>充</span>
+                <span class="selected-day-state-label">
+                  <i></i>{{ t('stats.chargeShort') }}
+                </span>
                 <strong>
                   {{
                     formatRangeDelta(
@@ -601,7 +639,7 @@ onMounted(() => {
                   }}
                 </strong>
                 <small>
-                  {{ selectedDay?.charges ?? 0 }} 次 ·
+                  {{ selectedDay?.charges ?? 0 }} {{ unitLabel('unit.times', selectedDay?.charges ?? 0) }} ·
                   {{
                     formatCompactDuration(
                       selectedDay?.charge_duration_min ?? 0,
@@ -610,7 +648,9 @@ onMounted(() => {
                 </small>
               </div>
               <div class="selected-day-state park">
-                <span class="selected-day-state-label"><i></i>停</span>
+                <span class="selected-day-state-label">
+                  <i></i>{{ t('stats.parkShort') }}
+                </span>
                 <strong>
                   {{
                     formatRangeDelta(
@@ -621,7 +661,7 @@ onMounted(() => {
                 </strong>
                 <small>
                   {{ formatCompactDuration(selectedDay?.parked_duration_min ?? 0) }}
-                  驻车
+                  {{ t('stats.parked') }}
                 </small>
               </div>
             </div>
@@ -630,41 +670,52 @@ onMounted(() => {
               class="selected-day-charge-link"
               :to="`/charges?date=${selectedDate}`"
             >
-              查看当天充电明细 · {{ selectedDay.charges }} 次
+              {{
+                t('stats.dayCharges', {
+                  count: selectedDay.charges,
+                })
+              }}
               <span aria-hidden="true">›</span>
             </RouterLink>
           </div>
 
           <div class="calendar-legend">
             <span class="state-legend">
-              <i class="drive"></i>行
-              <i class="charge"></i>充
-              <i class="park"></i>停
+              <i class="drive"></i>{{ t('stats.driveShort') }}
+              <i class="charge"></i>{{ t('stats.chargeShort') }}
+              <i class="park"></i>{{ t('stats.parkShort') }}
             </span>
             <span class="legend-note">
-              {{ selectedDate ? '条内为续航里程 km' : '点击日期看明细' }}
+              {{
+                selectedDate ? t('stats.barsHint') : t('stats.clickDateHint')
+              }}
             </span>
           </div>
             </article>
 
             <article v-if="selectedDate" class="card day-drive-card">
               <div class="section-head">
-                <h2>当天行程</h2>
+                <h2>{{ t('stats.dayTrips') }}</h2>
                 <span>
-                  {{ selectedDayLabel }} · {{ dayDriveGroups.length }} 组 /
-                  {{ dayDrivesTotal }} 段
+                  {{ selectedDayLabel }} ·
+                  {{
+                    t('stats.groupsSegments', {
+                      groups: dayDriveGroups.length,
+                      segments: dayDrivesTotal,
+                    })
+                  }}
                 </span>
               </div>
 
               <div v-if="dayDrivesLoading" class="day-drive-state">
                 <span class="spinner small"></span>
-                <span>正在读取行程...</span>
+                <span>{{ t('stats.readingTrips') }}</span>
               </div>
               <div v-else-if="dayDrivesError" class="day-drive-state error">
                 {{ dayDrivesError }}
               </div>
               <p v-else-if="dayDrives.length === 0" class="day-drive-state">
-                当天暂无行程
+                {{ t('stats.noDayTrips') }}
               </p>
               <div v-else class="day-drive-strip">
                 <RouterLink
@@ -680,7 +731,7 @@ onMounted(() => {
                     </b>
                     <span>
                       <template v-if="group.merged">
-                        {{ group.drives.length }} 段 ·
+                        {{ group.drives.length }} {{ unitLabel('unit.segments', group.drives.length) }} ·
                       </template>
                       {{ formatTime(group.start.start_date) }}
                     </span>
@@ -700,7 +751,12 @@ onMounted(() => {
       </div>
     </template>
 
-    <div v-else class="stats-bootstrap" aria-busy="true" aria-label="正在加载统计">
+    <div
+      v-else
+      class="stats-bootstrap"
+      aria-busy="true"
+      :aria-label="t('stats.loadingAria')"
+    >
       <article class="card state-overview stats-overview-skeleton">
         <div class="section-head">
           <span class="skeleton skeleton-line stats-skeleton-title"></span>

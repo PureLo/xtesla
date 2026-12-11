@@ -10,14 +10,15 @@ import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
 import RangeTabs from '../components/RangeTabs.vue'
 import { groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
+import { t, unitLabel } from '../i18n'
 import {
-  DEFAULT_RANGE,
   RANGE_OPTIONS,
   addDays,
-  defaultCustomRange,
   formatRangeDate,
   localDateKey,
   normalizeDateRange,
+  readRangePreference,
+  writeRangePreference,
 } from '../range'
 import type { RangeValue } from '../range'
 import { usePageLoading } from '../refresh'
@@ -39,7 +40,7 @@ const PAGE_SIZE = 20
 const DRIVE_PAGE_CACHE_TTL = 2 * 60 * 1000
 const DRIVE_PAGE_STALE_TTL = 15 * 60 * 1000
 type FilterMode = RangeValue
-const customRange = defaultCustomRange()
+const savedRange = readRangePreference('drives')
 const LocationMap = defineAsyncComponent(
   () => import('../components/LocationMap.vue'),
 )
@@ -54,9 +55,9 @@ const totalDistanceKm = ref(0)
 const totalDurationMin = ref(0)
 const activeDays = ref(0)
 const hasMore = ref(false)
-const filterMode = ref<FilterMode>(DEFAULT_RANGE)
-const customStart = ref(customRange.start)
-const customEnd = ref(customRange.end)
+const filterMode = ref<FilterMode>(savedRange.mode)
+const customStart = ref(savedRange.start)
+const customEnd = ref(savedRange.end)
 const rangeTracks = ref<TrackRange | null>(null)
 const tracksLoading = ref(true)
 const tracksError = ref('')
@@ -90,13 +91,13 @@ const trackRange = computed(() => {
 
 const rangeLabel = computed(() => {
   if (filterMode.value === 'today') {
-    return '今天'
+    return t('range.today')
   }
   if (filterMode.value === '7') {
-    return '近 7 天'
+    return t('range.last7')
   }
   if (filterMode.value === '30') {
-    return '近 30 天'
+    return t('range.last30')
   }
   return `${formatRangeDate(customStart.value)} - ${formatRangeDate(customEnd.value)}`
 })
@@ -106,13 +107,13 @@ const stats = computed(() => {
   return [
     {
       key: 'drives',
-      label: '行程次数',
+      label: t('drives.count'),
       value: String(count),
-      unit: '次',
+      unit: unitLabel('unit.times', count),
     },
     {
       key: 'distance',
-      label: '行驶里程',
+      label: t('drives.distance'),
       value: formatNumber(
         totalDistanceKm.value,
         totalDistanceKm.value >= 100 ? 0 : 1,
@@ -121,14 +122,14 @@ const stats = computed(() => {
     },
     {
       key: 'duration',
-      label: '行驶时长',
+      label: t('drives.duration'),
       value: formatCompactDuration(totalDurationMin.value),
     },
     {
       key: 'active-days',
-      label: '活跃天数',
+      label: t('drives.activeDays'),
       value: String(activeDays.value),
-      unit: '天',
+      unit: unitLabel('unit.days', activeDays.value),
     },
   ]
 })
@@ -181,7 +182,7 @@ async function loadFirstPage(initial = false) {
       return
     }
     if (!vehicle) {
-      error.value = 'TeslaMate 中还没有车辆数据'
+      error.value = t('error.noVehicle')
       tracksLoading.value = false
       return
     }
@@ -208,7 +209,8 @@ async function loadFirstPage(initial = false) {
     writeCache(key, page, DRIVE_PAGE_CACHE_TTL)
   } catch (loadError) {
     if (version === requestVersion) {
-      error.value = loadError instanceof Error ? loadError.message : '加载失败'
+      error.value =
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
       if (!vehicleID) {
         tracksLoading.value = false
       }
@@ -254,7 +256,8 @@ async function loadMore() {
     hasMore.value = page.has_more
   } catch (loadError) {
     if (version === requestVersion) {
-      error.value = loadError instanceof Error ? loadError.message : '加载失败'
+      error.value =
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
     }
   } finally {
     loadingMore.value = false
@@ -281,7 +284,7 @@ async function loadTracks() {
   } catch (loadError) {
     if (version === tracksVersion) {
       tracksError.value =
-        loadError instanceof Error ? loadError.message : '轨迹加载失败'
+        loadError instanceof Error ? loadError.message : t('error.tracksLoad')
     }
   } finally {
     if (version === tracksVersion) {
@@ -298,6 +301,7 @@ function setFilterMode(mode: string) {
     return
   }
   filterMode.value = mode as FilterMode
+  persistFilter()
   void loadFirstPage()
 }
 
@@ -305,7 +309,17 @@ function applyCustomRange() {
   const range = normalizeDateRange(customStart.value, customEnd.value)
   customStart.value = range.start
   customEnd.value = range.end
+  persistFilter()
   void loadFirstPage()
+}
+
+function persistFilter() {
+  writeRangePreference(
+    'drives',
+    filterMode.value,
+    customStart.value,
+    customEnd.value,
+  )
 }
 
 usePageLoading(
@@ -322,10 +336,9 @@ onMounted(() => {
       <RangeTabs
         :model-value="filterMode"
         :options="RANGE_OPTIONS"
-        aria-label="行程时间范围"
+        :aria-label="t('range.ariaDrives')"
         @update:model-value="setFilterMode"
       />
-      <span class="range-meta">{{ rangeLabel }}</span>
     </div>
 
     <RangeCustom
@@ -347,31 +360,31 @@ onMounted(() => {
     />
 
     <p v-if="mergedTripCount > 0" class="drive-merge-hint">
-      已将 {{ mergedTripCount }} 段相邻行程按短行程规则合并，原始入口保留
+      {{ t('drives.mergedHint', { count: mergedTripCount }) }}
     </p>
 
     <article class="card day-track-card">
       <div class="section-head">
-        <h2>筛选轨迹</h2>
+        <h2>{{ t('drives.filterTracks') }}</h2>
         <span>
           {{ rangeLabel }}
           <template v-if="trackPaths.length">
-            · {{ trackPaths.length }} 段
+            · {{ trackPaths.length }} {{ unitLabel('unit.segments', trackPaths.length) }}
           </template>
         </span>
       </div>
       <p v-if="rangeTracks?.truncated" class="drive-merge-hint">
-        轨迹较多，仅显示最近 80 段
+        {{ t('drives.tooManyTracks') }}
       </p>
       <div v-if="tracksLoading" class="day-track-state">
         <span class="spinner small"></span>
-        <span>正在读取轨迹...</span>
+        <span>{{ t('drives.readingTracks') }}</span>
       </div>
       <p v-else-if="tracksError" class="day-track-state error">
         {{ tracksError }}
       </p>
       <p v-else-if="!trackStart" class="day-track-state">
-        当前筛选范围暂无轨迹
+        {{ t('drives.noTracks') }}
       </p>
       <Suspense v-else>
         <LocationMap
@@ -392,7 +405,7 @@ onMounted(() => {
     <div v-else-if="error && drives.length === 0" class="state-card error-state">
       <p>{{ error }}</p>
       <button class="button" type="button" @click="loadFirstPage(true)">
-        重试
+        {{ t('common.retry') }}
       </button>
     </div>
 
@@ -416,17 +429,21 @@ onMounted(() => {
                 <span v-else>#{{ group.start.id }}</span>
                 <span>{{ formatDateTime(group.start.start_date) }}</span>
                 <span v-if="group.merged" class="drive-merge-badge">
-                  {{ group.drives.length }} 段合并
+                  {{ t('drives.merged', { count: group.drives.length }) }}
                 </span>
               </p>
               <div class="drive-place-row">
-                <span class="drive-place-tag start">起</span>
+                <span class="drive-place-tag start">
+                  {{ t('map.startShort') }}
+                </span>
                 <span class="drive-place" :title="driveStartName(group.start)">
                   {{ driveStartLabel(group.start) }}
                 </span>
               </div>
               <div class="drive-place-row">
-                <span class="drive-place-tag end">终</span>
+                <span class="drive-place-tag end">
+                  {{ t('map.endShort') }}
+                </span>
                 <span class="drive-place" :title="driveEndName(group.end)">
                   {{ driveEndLabel(group.end) }}
                 </span>
@@ -436,21 +453,21 @@ onMounted(() => {
           </div>
           <div class="drive-metrics">
             <div>
-              <span>距离</span>
+              <span>{{ t('drives.distanceShort') }}</span>
               <strong>{{ formatKm(group.distanceKm) }}</strong>
             </div>
             <div>
-              <span>时长</span>
+              <span>{{ t('drives.durationShort') }}</span>
               <strong>{{ formatDuration(group.durationMin) }}</strong>
             </div>
             <div>
-              <span>最高</span>
+              <span>{{ t('drives.maxShort') }}</span>
               <strong>{{ group.speedMaxKmh ?? '--' }} km/h</strong>
             </div>
           </div>
         </RouterLink>
         <div v-if="group.merged" class="drive-merge-meta">
-          <span>按短行程规则合并</span>
+          <span>{{ t('drives.mergedByRule') }}</span>
           <div class="drive-merge-raw">
             <RouterLink
               v-for="drive in group.drives"
@@ -464,7 +481,7 @@ onMounted(() => {
       </article>
 
       <p v-if="displayGroups.length === 0" class="state-card">
-        {{ rangeLabel }} 暂无行程记录
+        {{ t('drives.noRecords', { range: rangeLabel }) }}
       </p>
       <button
         v-if="hasMore"
@@ -473,7 +490,7 @@ onMounted(() => {
         :disabled="loadingMore"
         @click="loadMore"
       >
-        {{ loadingMore ? '加载中...' : '加载更多' }}
+        {{ loadingMore ? t('common.loading') : t('common.loadMore') }}
       </button>
       <p v-if="error" class="inline-error">{{ error }}</p>
     </div>

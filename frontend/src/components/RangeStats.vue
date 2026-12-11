@@ -18,6 +18,7 @@ defineProps<{
     <article
       v-for="stat in stats"
       :key="stat.key"
+      :data-key="stat.key"
       class="range-stat card"
     >
       <span>{{ stat.label }}</span>

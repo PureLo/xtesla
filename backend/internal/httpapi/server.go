@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"xtesla/internal/config"
+	"xtesla/internal/mqttstate"
 	"xtesla/internal/store"
 )
 
@@ -26,6 +27,7 @@ type Server struct {
 	cfg          config.Config
 	store        *store.Store
 	sentry       *store.SentryReader
+	statusMQTT   *mqttstate.Reader
 	mux          *http.ServeMux
 	log          *slog.Logger
 	footprintsMu sync.Mutex
@@ -34,9 +36,17 @@ type Server struct {
 
 func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server {
 	server := &Server{
-		cfg:        cfg,
-		store:      dataStore,
-		sentry:     store.NewSentryReader(cfg.SentryDBPath, cfg.Location),
+		cfg:    cfg,
+		store:  dataStore,
+		sentry: store.NewSentryReader(cfg.SentryDBPath, cfg.Location),
+		statusMQTT: mqttstate.New(
+			cfg.MQTTHost,
+			cfg.MQTTPort,
+			cfg.MQTTUsername,
+			cfg.MQTTPassword,
+			10*time.Second,
+			time.Second,
+		),
 		mux:        http.NewServeMux(),
 		log:        logger,
 		footprints: make(map[int]footprintsCacheEntry),

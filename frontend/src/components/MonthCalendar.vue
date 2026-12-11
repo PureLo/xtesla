@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { localeTag, t } from '../i18n'
 import type { CalendarDay } from '../types'
-import { formatNumber } from '../utils'
+import { formatMonthName, formatNumber } from '../utils'
 
 interface CalendarCell {
   date: string
@@ -34,7 +35,15 @@ const emit = defineEmits<{
   shift: [offset: number]
 }>()
 
-const weekdays = ['一', '二', '三', '四', '五', '六', '日']
+const weekdays = computed(() => {
+  const formatter = new Intl.DateTimeFormat(localeTag(), {
+    weekday: 'narrow',
+  })
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(2024, 0, 1 + index)
+    return formatter.format(date)
+  })
+})
 
 const today = localDateKey(new Date())
 const normalizedRange = computed(() => {
@@ -112,9 +121,21 @@ function isSelected(date: string): boolean {
 
 function dayLabel(cell: CalendarCell): string {
   if (!cell.stat) {
-    return `${props.month} 月 ${cell.day} 日，无行程`
+    return t('calendar.dayEmpty', {
+      month: props.month,
+      day: cell.day,
+    })
   }
-  return `${props.month} 月 ${cell.day} 日，行 ${cell.stat.drives} 次，续航损耗 ${formatRange(cell.stat.drive_range_loss_km, 'drive')}，充 ${cell.stat.charges} 次，续航增加 ${formatRange(cell.stat.charge_range_gain_km, 'charge')}，停 ${cell.stat.parked_duration_min} 分钟，续航损耗 ${formatRange(cell.stat.parked_range_loss_km, 'park')}`
+  return t('calendar.dayStats', {
+    month: props.month,
+    day: cell.day,
+    drives: cell.stat.drives,
+    driveLoss: formatRange(cell.stat.drive_range_loss_km, 'drive'),
+    charges: cell.stat.charges,
+    chargeGain: formatRange(cell.stat.charge_range_gain_km, 'charge'),
+    parked: cell.stat.parked_duration_min,
+    parkLoss: formatRange(cell.stat.parked_range_loss_km, 'park'),
+  })
 }
 
 function stateRangeValue(stats: CalendarDay | null, kind: 'drive' | 'charge' | 'park'): number {
@@ -165,7 +186,12 @@ function formatRange(
   withUnit = true,
 ): string {
   const amount = Math.max(0, value ?? 0)
-  const label = kind === 'drive' ? '行' : kind === 'charge' ? '充' : '停'
+  const label =
+    kind === 'drive'
+      ? t('stats.driveShort')
+      : kind === 'charge'
+        ? t('stats.chargeShort')
+        : t('stats.parkShort')
   const unit = withUnit ? 'km' : ''
   if (amount === 0) {
     return `${label}0${unit}`
@@ -181,17 +207,17 @@ function formatRange(
     <button
       class="month-nav"
       type="button"
-      aria-label="上个月"
+      :aria-label="t('calendar.prevMonth')"
       :disabled="loading"
       @click="emit('shift', -1)"
     >
       ‹
     </button>
-    <strong>{{ month }} 月</strong>
+    <strong>{{ formatMonthName(month) }}</strong>
     <button
       class="month-nav"
       type="button"
-      aria-label="下个月"
+      :aria-label="t('calendar.nextMonth')"
       :disabled="loading"
       @click="emit('shift', 1)"
     >

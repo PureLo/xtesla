@@ -1,18 +1,5 @@
+import { isEnglish, localeTag, t } from './i18n'
 import type { ChargeSummary, DriveSummary, VehicleStatus } from './types'
-
-const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
-
-const timeFormatter = new Intl.DateTimeFormat('zh-CN', {
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) {
@@ -22,7 +9,13 @@ export function formatDateTime(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) {
     return '--'
   }
-  return dateTimeFormatter.format(date)
+  return new Intl.DateTimeFormat(localeTag(), {
+    month: isEnglish() ? 'short' : '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
 }
 
 export function formatTime(value: string | null | undefined): string {
@@ -33,7 +26,41 @@ export function formatTime(value: string | null | undefined): string {
   if (Number.isNaN(date.getTime())) {
     return '--'
   }
-  return timeFormatter.format(date)
+  return new Intl.DateTimeFormat(localeTag(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date)
+}
+
+export function formatMonthDay(value: string): string {
+  const [year, month, day] = value.split('-').map(Number)
+  if (!year || !month || !day) {
+    return value
+  }
+  return new Intl.DateTimeFormat(localeTag(), {
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(year, month - 1, day))
+}
+
+export function formatMonthName(month: number): string {
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    return '--'
+  }
+  return new Intl.DateTimeFormat(localeTag(), {
+    month: 'short',
+  }).format(new Date(2024, month - 1, 1))
+}
+
+export function formatWeekday(value: string): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00`)
+    : new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+  return new Intl.DateTimeFormat(localeTag(), { weekday: 'short' }).format(date)
 }
 
 export function formatKm(value: number | null | undefined, digits = 1): string {
@@ -83,11 +110,15 @@ export function formatDuration(minutes: number | null | undefined): string {
     return '--'
   }
   if (minutes < 60) {
-    return `${Math.max(0, Math.round(minutes))} 分钟`
+    return t('duration.minutes', {
+      minutes: Math.max(0, Math.round(minutes)),
+    })
   }
   const hours = Math.floor(minutes / 60)
   const rest = Math.round(minutes % 60)
-  return rest > 0 ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`
+  return rest > 0
+    ? t('duration.hoursMinutes', { hours, minutes: rest })
+    : t('duration.hours', { hours })
 }
 
 export function formatCompactDuration(
@@ -98,50 +129,54 @@ export function formatCompactDuration(
   }
   const value = Math.max(0, Math.round(minutes))
   if (value < 60) {
-    return `${value}分钟`
+    return t('duration.compactMinutes', { minutes: value })
   }
   const hours = Math.floor(value / 60)
   const rest = value % 60
   if (hours < 24) {
-    return rest > 0 ? `${hours}时${rest}分` : `${hours}小时`
+    return rest > 0
+      ? t('duration.compactHoursMinutes', { hours, minutes: rest })
+      : t('duration.compactHours', { hours })
   }
   const days = Math.floor(hours / 24)
   const restHours = hours % 24
-  return restHours > 0 ? `${days}天${restHours}时` : `${days}天`
+  return restHours > 0
+    ? t('duration.compactDaysHours', { days, hours: restHours })
+    : t('duration.compactDays', { days })
 }
 
 export function formatAge(seconds: number | null | undefined): string {
   if (seconds == null) {
-    return '暂无数据'
+    return t('common.noData')
   }
   if (seconds < 60) {
-    return '刚刚'
+    return t('common.justNow')
   }
   if (seconds < 3600) {
-    return `${Math.floor(seconds / 60)} 分钟前`
+    return t('common.minutesAgo', { n: Math.floor(seconds / 60) })
   }
   if (seconds < 86400) {
-    return `${Math.floor(seconds / 3600)} 小时前`
+    return t('common.hoursAgo', { n: Math.floor(seconds / 3600) })
   }
-  return `${Math.floor(seconds / 86400)} 天前`
+  return t('common.daysAgo', { n: Math.floor(seconds / 86400) })
 }
 
 export function statusLabel(status: VehicleStatus): string {
   if (status.is_charging) {
-    return '充电中'
+    return t('common.chargingNow')
   }
   if (status.is_driving) {
-    return '行驶中'
+    return t('common.driving')
   }
   switch (status.state) {
     case 'online':
-      return '在线'
+      return t('common.online')
     case 'asleep':
-      return '休眠'
+      return t('common.asleep')
     case 'offline':
-      return '离线'
+      return t('common.offline')
     default:
-      return '未知'
+      return t('common.unknown')
   }
 }
 
@@ -164,7 +199,7 @@ export function driveTitle(drive: DriveSummary): string {
       drive.start_longitude,
     ) ||
     formatCoordinatePlace(drive.end_latitude, drive.end_longitude) ||
-    `行程 #${drive.id}`
+    t('drives.view', { id: drive.id })
   )
 }
 
@@ -172,7 +207,7 @@ export function driveStartName(drive: DriveSummary): string {
   return (
     drive.start_address?.trim() ||
     formatCoordinatePlace(drive.start_latitude, drive.start_longitude) ||
-    '起点'
+    t('detail.startPoint')
   )
 }
 
@@ -180,7 +215,7 @@ export function driveEndName(drive: DriveSummary): string {
   return (
     drive.end_address?.trim() ||
     formatCoordinatePlace(drive.end_latitude, drive.end_longitude) ||
-    '终点'
+    t('detail.endPoint')
   )
 }
 
@@ -189,7 +224,7 @@ export function driveStartLabel(drive: DriveSummary): string {
     compactKnownPlace(drive.start_place) ||
     compactPlaceName(drive.start_address) ||
     formatCoordinatePlace(drive.start_latitude, drive.start_longitude) ||
-    '起点'
+    t('detail.startPoint')
   )
 }
 
@@ -198,7 +233,7 @@ export function driveEndLabel(drive: DriveSummary): string {
     compactKnownPlace(drive.end_place) ||
     compactPlaceName(drive.end_address) ||
     formatCoordinatePlace(drive.end_latitude, drive.end_longitude) ||
-    '终点'
+    t('detail.endPoint')
   )
 }
 
@@ -208,7 +243,7 @@ export function driveStartDetail(drive: DriveSummary): string {
     drive.start_address,
     drive.start_latitude,
     drive.start_longitude,
-    '起点',
+    t('detail.startPoint'),
   )
 }
 
@@ -218,7 +253,7 @@ export function driveEndDetail(drive: DriveSummary): string {
     drive.end_address,
     drive.end_latitude,
     drive.end_longitude,
-    '终点',
+    t('detail.endPoint'),
   )
 }
 
@@ -229,7 +264,7 @@ export function driveRoute(drive: DriveSummary): string {
     drive.start_latitude == null &&
     drive.end_latitude == null
   ) {
-    return `行程 #${drive.id}`
+    return t('drives.view', { id: drive.id })
   }
   const start = driveStartLabel(drive)
   const end = driveEndLabel(drive)
@@ -240,7 +275,7 @@ export function chargePlaceName(charge: ChargeSummary): string {
   return (
     compactPlaceName(charge.address) ||
     formatCoordinatePlace(charge.latitude, charge.longitude) ||
-    '未记录地点'
+    t('common.noData')
   )
 }
 
@@ -248,18 +283,18 @@ export function chargePlaceDetail(charge: ChargeSummary): string {
   return (
     charge.address?.trim() ||
     formatCoordinatePlace(charge.latitude, charge.longitude) ||
-    '未记录地点'
+    t('common.noData')
   )
 }
 
 export function chargeTypeLabel(value: ChargeSummary['charger_type']): string {
   if (value === 'fast') {
-    return '快充'
+    return t('charges.fast')
   }
   if (value === 'slow') {
-    return '慢充'
+    return t('charges.slow')
   }
-  return '充电'
+  return t('common.charging')
 }
 
 export function chargeLevelLabel(charge: ChargeSummary): string {
@@ -270,7 +305,7 @@ export function chargeLevelLabel(charge: ChargeSummary): string {
   }
   const startLabel = start == null ? '--' : `${start}%`
   const endLabel =
-    end == null ? (charge.ongoing ? '充电中' : '--') : `${end}%`
+    end == null ? (charge.ongoing ? t('common.chargingNow') : '--') : `${end}%`
   return `${startLabel} → ${endLabel}`
 }
 

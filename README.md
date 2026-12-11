@@ -51,7 +51,7 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 ## Features
 
 - Access control: only localhost, Tailscale MagicDNS (`*.ts.net`), and Tailscale IP addresses
-- Vehicle status: battery, range, odometer, temperatures, tire pressure, location, climate/battery-heater/defroster/fan flags, and a 7-day remaining-range chart sourced from vehicle position samples
+- Vehicle status: battery, range, odometer, temperatures, tire pressure, location, climate/battery-heater/defroster/fan flags, sentry on/off state, and a 7-day remaining-range chart sourced from vehicle position samples
 - Parked / driving / charging and online / asleep / offline state
 - Drives, charging, and sentry pages default to the last 7 days and share Today, 7-day, 30-day, and custom-range filters with the same four-metric summary cards
 - Drives load 20 rows per page with a load-more action; the summary shows drive count, distance, duration, and active days for the selected range
@@ -524,7 +524,7 @@ None of the endpoints require login.
 - TeslaMate stores timestamps in UTC. The API returns RFC3339 UTC timestamps, and the browser displays them in the phone's local timezone.
 - TeslaMate does not continuously report data while the vehicle is asleep. The UI shows the last update time and marks the data as stale when appropriate.
 - The current database schema does not contain door, window, lock, charge-cable connection, or service-mode state. Those fields require a future Tesla Fleet API or Telemetry integration.
-- Current parked/driving/charging state comes from open `drives` and `charging_processes` rows. Connectivity comes from `states`; climate, battery-heater, defroster, and fan flags come from the latest `positions` row. The UI labels a non-charging car as "not charging", not "unplugged", because cable connection is not available.
+- Current parked/driving/charging state comes from open `drives` and `charging_processes` rows. Connectivity comes from `states`; climate and sentry state are overlaid from TeslaMate's retained MQTT topics, while battery-heater, defroster, and fan flags come from the latest `positions` row. Stale climate/fan flags are not shown while the car is offline, and fan is only shown when climate is on. The UI labels a non-charging car as "not charging", not "unplugged", because cable connection is not available.
 - TeslaMate addresses come from its reverse-geocoding results and are stored in the `addresses` table.
 - xtesla never modifies or deletes TeslaMate's short or brief drives. It only collapses them in the drive list and daily drive view; calendar and aggregate statistics still use the original `drives` rows.
 - Short-drive merge rule: adjacent drives are collapsed when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes. Each original drive remains accessible from the merged card.

@@ -505,6 +505,18 @@ h2 {
   background: rgba(63, 115, 143, 0.2);
 }
 
+.hero-status-pill.tone-sentry {
+  color: #f0c674;
+  border-color: rgba(240, 198, 116, 0.2);
+  background: rgba(190, 138, 50, 0.18);
+}
+
+.hero-status-pill.tone-sentry-off {
+  color: rgba(255, 255, 255, 0.45);
+  border-color: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.035);
+}
+
 .overview-view .hero-status {
   max-width: 48%;
 }
@@ -861,11 +873,30 @@ h2 {
   gap: 7px;
 }
 
+.recent-head {
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.recent-head-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.recent-head:focus-visible,
+.recent-tab:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.45);
+  outline-offset: 2px;
+}
+
 .recent-tab {
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 56px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 5px 9px;
   padding: 11px 12px;
@@ -874,6 +905,19 @@ h2 {
   color: var(--text);
   background: #f8fafc;
   text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.12s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+
+.recent-tab:active {
+  transform: scale(0.99);
+  border-color: rgba(var(--accent-rgb), 0.24);
+  background: #f1f5f9;
 }
 
 .recent-tab-id {
@@ -917,6 +961,13 @@ h2 {
 .recent-tab-arrow {
   flex: none;
   color: rgba(var(--accent-rgb), 0.6);
+}
+
+.recent-tab-chevron {
+  flex: none;
+  color: var(--muted-2);
+  font-size: 15px;
+  line-height: 1;
 }
 
 .drive-place-tag {
@@ -3787,14 +3838,6 @@ h2 {
   box-shadow: 0 2px 8px rgba(18, 24, 38, 0.08);
 }
 
-.range-meta {
-  flex: none;
-  color: var(--muted-2);
-  font-size: 9px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
 .charge-mode-bar {
   display: flex;
   justify-content: flex-end;
@@ -3971,6 +4014,7 @@ h2 {
 }
 
 .range-stat strong small {
+  margin-left: 2px;
   color: var(--muted);
   font-size: 9px;
   font-weight: 700;
@@ -4493,42 +4537,42 @@ h2 {
     font-size: 10px;
   }
 
-  .range-meta {
-    font-size: 8px;
-  }
-
   .range-custom {
-    gap: 4px;
-    padding: 5px 7px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 6px 8px;
+    padding: 7px 8px;
     border-radius: 12px;
   }
 
   .range-custom-field {
-    gap: 2px;
+    gap: 3px;
   }
 
   .range-custom-field span {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .range-custom-field input {
-    height: 30px;
-    padding: 0 5px;
+    height: 36px;
+    padding: 0 7px;
     border-radius: 8px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .range-custom-separator {
-    padding-bottom: 8px;
-    font-size: 8px;
+    display: none;
   }
 
   .range-custom-apply {
-    height: 30px;
-    min-height: 30px;
+    width: 100%;
+    height: 44px;
+    min-height: 44px;
+    grid-column: 1 / -1;
     padding: 0 9px;
     border-radius: 8px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .range-stats {
@@ -5390,16 +5434,6 @@ h2 {
     font-size: 12px;
   }
 
-  .drives-view .range-meta,
-  .charges-view .range-meta {
-    min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    color: var(--muted);
-    font-size: 11px;
-    text-overflow: ellipsis;
-  }
-
   .charges-view .charge-mode-switch button {
     min-height: 44px;
     padding: 10px 13px;
@@ -5421,6 +5455,13 @@ h2 {
   .drives-view .range-stat strong,
   .charges-view .range-stat strong {
     font-size: 16px;
+  }
+
+  .drives-view .range-stat[data-key='duration'] strong,
+  .charges-view .range-stat[data-key='duration'] strong {
+    font-size: 14px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
 
   .drives-view .range-stat strong small,
@@ -5703,5 +5744,547 @@ h2 {
 
   .footprint-skeleton-row {
     height: 18px;
+  }
+}
+
+.topbar-settings {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--card);
+  box-shadow: 0 2px 8px rgba(18, 24, 38, 0.05);
+}
+
+.topbar-settings svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.topbar-settings:active {
+  transform: scale(0.95);
+}
+
+.app-shell.comfortable-controls .topbar-settings {
+  position: relative;
+}
+
+.app-shell.comfortable-controls .topbar-settings::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+.settings-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 12px calc(12px + env(safe-area-inset-bottom));
+  background: rgba(8, 12, 18, 0.46);
+  backdrop-filter: blur(8px);
+}
+
+.settings-sheet {
+  width: min(100%, 480px);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: 0 24px 70px rgba(8, 12, 18, 0.28);
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.settings-head h2 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.settings-close {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  padding: 0 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.settings-close:active {
+  transform: scale(0.95);
+}
+
+.settings-group {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg);
+}
+
+.settings-group + .settings-group {
+  margin-top: 10px;
+}
+
+.settings-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+}
+
+.settings-group-head span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-group-head strong {
+  color: var(--muted-2);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.settings-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.settings-options button {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 700;
+  transition:
+    color 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease,
+    transform 0.12s ease;
+}
+
+.settings-options button:active {
+  transform: scale(0.98);
+}
+
+.settings-options button.active {
+  border-color: rgba(var(--accent-rgb), 0.34);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.08);
+}
+
+.settings-options svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.settings-lang-mark {
+  display: grid;
+  min-width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 7px;
+  color: var(--muted-2);
+  background: var(--bg);
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.settings-options button.active .settings-lang-mark {
+  color: var(--accent-strong);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.settings-note {
+  margin: 12px 2px 0;
+  color: var(--muted-2);
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.settings-enter-active,
+.settings-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.settings-enter-active .settings-sheet,
+.settings-leave-active .settings-sheet {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-enter-from,
+.settings-leave-to {
+  opacity: 0;
+}
+
+.settings-enter-from .settings-sheet,
+.settings-leave-to .settings-sheet {
+  transform: translateY(18px) scale(0.985);
+}
+
+@media (min-width: 640px) {
+  .settings-layer {
+    align-items: center;
+    padding: 24px;
+  }
+}
+
+html[data-theme="dark"] {
+  --bg: #0c1118;
+  --card: #141b24;
+  --text: #edf2f8;
+  --muted: #a0abb9;
+  --muted-2: #7f8b9b;
+  --line: #293341;
+  --accent: #f05a63;
+  --accent-strong: #ff858b;
+  --accent-rgb: 240, 90, 99;
+  --accent-soft: #351b20;
+  --cool: #80b2ca;
+  --cool-strong: #a9d1e2;
+  --cool-rgb: 128, 178, 202;
+  --cool-soft: #172a35;
+  --stats-accent: var(--cool);
+  --stats-accent-strong: var(--cool-strong);
+  --stats-accent-rgb: var(--cool-rgb);
+  --stats-soft: var(--cool-soft);
+  --stats-ink: #d2e8f2;
+  --sentry-accent: #e07169;
+  --sentry-accent-rgb: 224, 113, 105;
+  --sentry-soft: #351b1b;
+  --sentry-ink: #f1aaa3;
+  --state-drive: #7db596;
+  --state-drive-rgb: 125, 181, 150;
+  --state-drive-soft: #17271d;
+  --state-charge: #d7a54a;
+  --state-charge-rgb: 215, 165, 74;
+  --state-charge-ink: #efcd85;
+  --state-charge-soft: #2c2416;
+  --state-park: #96a2b2;
+  --state-park-rgb: 150, 162, 178;
+  --state-park-soft: #202732;
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(circle at 20% 0%, rgba(var(--accent-rgb), 0.1), transparent 34%),
+    linear-gradient(180deg, #0a0f15 0%, #101720 100%);
+}
+
+html[data-theme="dark"] .app-shell {
+  background: var(--bg);
+}
+
+html[data-theme="dark"] .topbar {
+  background: rgba(12, 17, 24, 0.86);
+  border-bottom-color: rgba(41, 51, 65, 0.8);
+}
+
+html[data-theme="dark"] .brand-sep {
+  background: var(--line);
+}
+
+html[data-theme="dark"] .topbar-refresh,
+html[data-theme="dark"] .topbar-settings {
+  color: var(--cool-strong);
+  background: #18212c;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+html[data-theme="dark"] .tabbar {
+  border-top-color: rgba(41, 51, 65, 0.9);
+  background: rgba(15, 21, 29, 0.92);
+}
+
+html[data-theme="dark"] .card {
+  border-color: rgba(41, 51, 65, 0.92);
+}
+
+html[data-theme="dark"] .count-badge,
+html[data-theme="dark"] .view-head .count-badge,
+html[data-theme="dark"] .stats-mode-switch,
+html[data-theme="dark"] .range-tabs,
+html[data-theme="dark"] .charge-mode-switch,
+html[data-theme="dark"] .drive-filter-modes,
+html[data-theme="dark"] .charge-filter-modes,
+html[data-theme="dark"] .sentry-filters,
+html[data-theme="dark"] .calendar-updating {
+  background: #202936;
+}
+
+html[data-theme="dark"] .recent-tab,
+html[data-theme="dark"] .tpms-grid > div,
+html[data-theme="dark"] .year-select,
+html[data-theme="dark"] .state-kpi,
+html[data-theme="dark"] .calendar-day,
+html[data-theme="dark"] .year-month-card,
+html[data-theme="dark"] .range-custom-field input,
+html[data-theme="dark"] .drive-filter-summary > div,
+html[data-theme="dark"] .charge-filter-summary > div,
+html[data-theme="dark"] .day-drive-state,
+html[data-theme="dark"] .day-track-state,
+html[data-theme="dark"] .charge-map-empty,
+html[data-theme="dark"] .charge-map-state {
+  color: var(--text);
+  background: #1a222d;
+}
+
+html[data-theme="dark"] .recent-tab:active {
+  background: #202a36;
+}
+
+html[data-theme="dark"] .button,
+html[data-theme="dark"] .stats-controls,
+html[data-theme="dark"] .month-nav,
+html[data-theme="dark"] .range-custom-apply,
+html[data-theme="dark"] .footprints-back-link {
+  color: var(--text);
+  background: #1a222d;
+}
+
+html[data-theme="dark"] .stats-mode-switch button.active,
+html[data-theme="dark"] .range-tabs button.active,
+html[data-theme="dark"] .charge-mode-switch button.active,
+html[data-theme="dark"] .drive-filter-modes button.active,
+html[data-theme="dark"] .charge-filter-modes button.active,
+html[data-theme="dark"] .sentry-filters button.active {
+  background: #2a3544;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+html[data-theme="dark"] .range-stat {
+  background: linear-gradient(145deg, #1b2430, var(--range-soft));
+}
+
+html[data-theme="dark"] .range-custom {
+  background: var(--card);
+}
+
+html[data-theme="dark"] .overview-view .vehicle-shortcut.has-sentry-alert {
+  background: linear-gradient(90deg, #2b1a1d 0%, #371d20 100%);
+}
+
+html[data-theme="dark"] .charge-battery {
+  background: #1a222d;
+}
+
+html[data-theme="dark"] .footprint-kpi {
+  background: linear-gradient(145deg, #1b2430, #17271d);
+}
+
+html[data-theme="dark"] .sentry-kpi {
+  background: linear-gradient(145deg, #1b2430, #351b1b);
+}
+
+html[data-theme="dark"] .state-card {
+  border-color: var(--line);
+  background: var(--card);
+}
+
+html[data-theme="dark"] .error-state {
+  color: #ffadb2;
+  background: #2c181b;
+}
+
+html[data-theme="dark"] .inline-error,
+html[data-theme="dark"] .charge-map-state.error {
+  color: #ffb3b8;
+  background: #321a1e;
+}
+
+html[data-theme="dark"] .trip-route-address,
+html[data-theme="dark"] .charge-hero-address,
+html[data-theme="dark"] .drive-place,
+html[data-theme="dark"] .charge-place,
+html[data-theme="dark"] .charge-card .charge-date,
+html[data-theme="dark"] .drive-date {
+  color: var(--text);
+}
+
+html[data-theme="dark"] .trip-route-marker.end {
+  color: var(--state-drive);
+  background: var(--state-drive-soft);
+}
+
+html[data-theme="dark"] .trip-route-connector {
+  border-left-color: var(--line);
+}
+
+html[data-theme="dark"] .trip-route-meta .trip-route-active {
+  color: var(--state-drive);
+}
+
+html[data-theme="dark"] .calendar-state-track.drive,
+html[data-theme="dark"] .year-month-state.drive {
+  color: var(--state-drive);
+}
+
+html[data-theme="dark"] .calendar-state-track.park,
+html[data-theme="dark"] .year-month-state.park {
+  color: var(--state-park);
+}
+
+html[data-theme="dark"] .selected-day-panel {
+  background: #172a35;
+}
+
+html[data-theme="dark"] .selected-day-state {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+html[data-theme="dark"] .state-share-bar,
+html[data-theme="dark"] .year-month-meter,
+html[data-theme="dark"] .charge-battery-track,
+html[data-theme="dark"] .sentry-trend-bar.empty {
+  background: #293442;
+}
+
+html[data-theme="dark"] .calendar-day {
+  color: #b8c3d1;
+}
+
+html[data-theme="dark"] .calendar-day.outside {
+  background: transparent;
+}
+
+html[data-theme="dark"] .city-pill {
+  color: var(--state-drive);
+  background: #17271d;
+}
+
+html[data-theme="dark"] .sentry-view {
+  --sentry-soft: #351b1b;
+  --sentry-ink: #f1aaa3;
+  --sentry-accent: #e07169;
+  --sentry-accent-rgb: 224, 113, 105;
+}
+
+html[data-theme="dark"] .footprints-view,
+html[data-theme="dark"] .stats-footprints {
+  --footprint-accent: #7db596;
+  --footprint-accent-rgb: 125, 181, 150;
+  --footprint-soft: #17271d;
+}
+
+html[data-theme="dark"] .skeleton {
+  background: #202a36;
+}
+
+html[data-theme="dark"] .skeleton::after {
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.07) 48%,
+    transparent 76%
+  );
+}
+
+html[data-theme="dark"] .map-shell {
+  background: #141b24;
+}
+
+html[data-theme="dark"] .map-shell:not(.expanded) .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.72) contrast(0.9)
+    saturate(0.7);
+}
+
+html[data-theme="dark"] .map-shell .amap-layer-tile {
+  filter: invert(1) hue-rotate(180deg) brightness(0.72) contrast(0.9)
+    saturate(0.7);
+}
+
+html[data-theme="dark"] .leaflet-control-attribution {
+  color: var(--muted-2);
+  background: rgba(15, 21, 29, 0.82);
+}
+
+html[data-theme="dark"] .leaflet-control-attribution a {
+  color: var(--cool-strong);
+}
+
+html[data-theme="dark"] .map-marker-popup {
+  border-color: var(--line);
+  background: rgba(20, 27, 36, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+html[data-theme="dark"] .settings-group {
+  background: #19212b;
+}
+
+html[data-theme="dark"] .settings-close,
+html[data-theme="dark"] .settings-lang-mark {
+  background: #202936;
+}
+
+html[data-theme="dark"] .settings-options button {
+  background: #1a222d;
+}
+
+html[data-theme="dark"] .settings-options button.active {
+  background: var(--accent-soft);
+}
+
+body,
+.app-shell,
+.topbar,
+.tabbar,
+.card,
+.settings-sheet {
+  transition:
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    color 0.22s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .app-shell,
+  .topbar,
+  .tabbar,
+  .card,
+  .settings-sheet {
+    transition: none;
   }
 }

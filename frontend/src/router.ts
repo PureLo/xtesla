@@ -15,52 +15,62 @@ const router = createRouter({
       path: '/',
       name: 'overview',
       component: OverviewView,
-      meta: { title: '车辆' },
+      meta: { titleKey: 'page.vehicle' },
     },
     {
       path: '/drives',
       name: 'drives',
       component: DrivesView,
-      meta: { title: '行程' },
+      meta: { titleKey: 'page.drives' },
     },
     {
       path: '/drives/:id',
       name: 'drive-detail',
       component: () => import('./views/DriveDetailView.vue'),
-      meta: { title: '行程详情' },
+      meta: { titleKey: 'page.driveDetail' },
     },
     {
       path: '/charges',
       name: 'charges',
       component: ChargesView,
-      meta: { title: '充电' },
+      meta: { titleKey: 'page.charges' },
     },
     {
       path: '/charges/:id',
       name: 'charge-detail',
       component: () => import('./views/ChargeDetailView.vue'),
-      meta: { title: '充电详情' },
+      meta: { titleKey: 'page.chargeDetail' },
     },
     {
       path: '/footprints',
       name: 'footprints',
       component: () => import('./views/FootprintsView.vue'),
-      meta: { title: '足迹' },
+      meta: { titleKey: 'page.footprints' },
     },
     {
       path: '/stats',
       name: 'stats',
       component: StatsView,
-      meta: { title: '统计' },
+      meta: { titleKey: 'page.stats' },
     },
     {
       path: '/sentry',
       name: 'sentry',
       component: () => import('./views/SentryView.vue'),
-      meta: { title: '哨兵' },
+      meta: { titleKey: 'page.sentry' },
     },
   ],
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return new Promise((resolve) => {
+        window.setTimeout(() => resolve(savedPosition), 320)
+      })
+    }
+    if (to.path === from.path) {
+      return false
+    }
+    return { top: 0 }
+  },
 })
 
 export default router

@@ -33,6 +33,7 @@ export interface VehicleStatus {
   is_front_defroster_on: boolean | null
   is_rear_defroster_on: boolean | null
   fan_status: number | null
+  sentry_mode: boolean | null
   heading: number | null
   latitude: number | null
   longitude: number | null

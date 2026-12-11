@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCache, writeCache } from '../cache'
 import LocationMap from '../components/LocationMap.vue'
+import { provinceCitySummary, t } from '../i18n'
 import { usePageLoading } from '../refresh'
 import type { Footprints } from '../types'
 import { formatDateTime, formatKm, formatNumber } from '../utils'
@@ -48,7 +49,7 @@ const averageTripKm = computed(() => {
 const rangeLabel = computed(() => {
   const summary = footprints.value?.summary
   if (!summary?.first_drive_at || !summary.last_drive_at) {
-    return '暂无完整时间范围'
+    return t('range.noFullRange')
   }
   return `${formatMonth(summary.first_drive_at)} – ${formatMonth(summary.last_drive_at)}`
 })
@@ -71,7 +72,7 @@ async function loadFootprints(refresh = false) {
   try {
     const vehicles = await api.vehicles()
     if (vehicles.length === 0) {
-      error.value = 'TeslaMate 中还没有车辆数据'
+      error.value = t('error.noVehicle')
       return
     }
     const vehicleID = vehicles[0].id
@@ -87,7 +88,8 @@ async function loadFootprints(refresh = false) {
     footprints.value = fresh
     writeCache(cacheKey, fresh, FOOTPRINTS_CACHE_TTL)
   } catch (loadError) {
-    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    error.value =
+      loadError instanceof Error ? loadError.message : t('error.loadFailed')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -107,10 +109,10 @@ onMounted(() => {
     <div class="view-head">
       <div class="footprints-head-actions">
         <RouterLink to="/stats" class="footprints-back-link">
-          ‹ 统计
+          {{ t('footprints.back') }}
         </RouterLink>
         <span v-if="footprints" class="count-badge">
-          {{ footprints.summary.total_drives }} 段行程
+          {{ t('footprints.tripCount', { count: footprints.summary.total_drives }) }}
         </span>
       </div>
     </div>
@@ -130,7 +132,7 @@ onMounted(() => {
 
       <article class="card footprint-map-card footprint-map-skeleton">
         <div class="section-head">
-          <h2>城市足迹地图</h2>
+          <h2>{{ t('footprints.cityMap') }}</h2>
           <span class="skeleton skeleton-line footprint-skeleton-meta"></span>
         </div>
         <span class="skeleton footprint-map-skeleton-body"></span>
@@ -138,7 +140,7 @@ onMounted(() => {
 
       <article class="card footprint-places-card footprint-places-skeleton">
         <div class="section-head">
-          <h2>到过的省市</h2>
+          <h2>{{ t('footprints.provincesCities') }}</h2>
           <span class="skeleton skeleton-line footprint-skeleton-meta"></span>
         </div>
         <span
@@ -152,14 +154,14 @@ onMounted(() => {
     <div v-else-if="error && !footprints" class="state-card error-state">
       <p>{{ error }}</p>
       <button class="button" type="button" @click="loadFootprints(true)">
-        重试
+        {{ t('common.retry') }}
       </button>
     </div>
 
     <template v-else-if="footprints">
       <div class="footprint-summary async-reveal">
         <article class="footprint-kpi card">
-          <span>累计里程</span>
+          <span>{{ t('footprints.totalDistance') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 19c4 0 4-14 8-14 2.5 0 4 2 4 4" />
@@ -174,7 +176,7 @@ onMounted(() => {
           <small>{{ rangeLabel }}</small>
         </article>
         <article class="footprint-kpi card">
-          <span>历史行程</span>
+          <span>{{ t('footprints.tripHistory') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 17h14M6 17l1.2-5.2A2 2 0 0 1 9.1 10h5.8a2 2 0 0 1 1.9 1.8L18 17" />
@@ -182,10 +184,16 @@ onMounted(() => {
             </svg>
           </i>
           <strong>{{ footprints.summary.total_drives }}</strong>
-          <small>平均 {{ formatKm(averageTripKm, 0) }} / 次</small>
+          <small>
+            {{
+              t('footprints.avgPerTrip', {
+                distance: formatKm(averageTripKm, 0),
+              })
+            }}
+          </small>
         </article>
         <article class="footprint-kpi card">
-          <span>到访省份</span>
+          <span>{{ t('footprints.provinces') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m4 6 5-2 6 2 5-2v14l-5 2-6-2-5 2V6Z" />
@@ -193,10 +201,10 @@ onMounted(() => {
             </svg>
           </i>
           <strong>{{ footprints.summary.province_count }}</strong>
-          <small>依据行程地点</small>
+          <small>{{ t('footprints.basedOnTrips') }}</small>
         </article>
         <article class="footprint-kpi card">
-          <span>到访城市</span>
+          <span>{{ t('footprints.cities') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 20V9h6v11m0-7h6v7m0-4h4v4" />
@@ -204,14 +212,14 @@ onMounted(() => {
             </svg>
           </i>
           <strong>{{ footprints.summary.city_count }}</strong>
-          <small>不重复统计</small>
+          <small>{{ t('footprints.unique') }}</small>
         </article>
       </div>
 
       <article class="card footprint-map-card async-reveal">
         <div class="section-head">
-          <h2>城市足迹地图</h2>
-          <span>{{ places.length }} 个城市</span>
+          <h2>{{ t('footprints.cityMap') }}</h2>
+          <span>{{ t('footprints.cityCount', { count: places.length }) }}</span>
         </div>
         <div v-if="hasMap && mapCenter" class="footprint-map-body">
           <LocationMap
@@ -221,18 +229,22 @@ onMounted(() => {
             height="100%"
           />
         </div>
-        <p v-else class="empty-text">暂无可定位的到访城市</p>
+        <p v-else class="empty-text">{{ t('footprints.noCities') }}</p>
         <p class="footprint-note">
-          绿色蒙版覆盖已到访城市的行政区域，标记中的数字为按自然日合并的到访天数。
+          {{ t('footprints.maskNote') }}
         </p>
       </article>
 
       <article class="card footprint-places-card async-reveal">
         <div class="section-head">
-          <h2>到过的省市</h2>
+          <h2>{{ t('footprints.provincesCities') }}</h2>
           <span>
-            {{ footprints.summary.province_count }} 省 ·
-            {{ footprints.summary.city_count }} 市
+            {{
+              provinceCitySummary(
+                footprints.summary.province_count,
+                footprints.summary.city_count,
+              )
+            }}
           </span>
         </div>
 
@@ -244,25 +256,39 @@ onMounted(() => {
           >
             <div class="province-head">
               <strong>{{ province.name }}</strong>
-              <span>{{ province.cities.length }} 个城市</span>
+              <span>
+                {{
+                  t('footprints.cityInProvince', {
+                    count: province.cities.length,
+                  })
+                }}
+              </span>
             </div>
             <div class="city-pills">
               <span
                 v-for="city in province.cities"
                 :key="city.name"
                 class="city-pill"
-                :title="city.last_visited ? `最近到访 ${formatDateTime(city.last_visited)}` : ''"
+                :title="
+                  city.last_visited
+                    ? t('footprints.lastVisited', {
+                        date: formatDateTime(city.last_visited),
+                      })
+                    : ''
+                "
               >
                 <span>{{ city.name }}</span>
-                <small>{{ city.visits }} 天</small>
+                <small>
+                  {{ t('footprints.visitedDays', { count: city.visits }) }}
+                </small>
               </span>
             </div>
           </section>
         </div>
-        <p v-else class="empty-text">暂无省市地址数据</p>
+        <p v-else class="empty-text">{{ t('footprints.noProvinceData') }}</p>
 
         <p class="footprint-note">
-          依据行程起终点统计；缺少 TeslaMate 地址时按端点坐标反查城市。
+          {{ t('footprints.sourceNote') }}
         </p>
       </article>
     </template>

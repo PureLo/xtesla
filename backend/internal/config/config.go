@@ -17,6 +17,10 @@ type Config struct {
 	DatabaseUser string
 	DatabasePass string
 	SentryDBPath string
+	MQTTHost     string
+	MQTTPort     string
+	MQTTUsername string
+	MQTTPassword string
 	WebDist      string
 	Location     *time.Location
 	AmapWebKey   string
@@ -36,6 +40,10 @@ func Load() (Config, error) {
 		DatabaseUser: env("DATABASE_USER", "teslamate_ro"),
 		DatabasePass: os.Getenv("DATABASE_PASS"),
 		SentryDBPath: env("SENTRY_DB_PATH", ""),
+		MQTTHost:     env("MQTT_HOST", "mosquitto"),
+		MQTTPort:     env("MQTT_PORT", "1883"),
+		MQTTUsername: os.Getenv("MQTT_USERNAME"),
+		MQTTPassword: os.Getenv("MQTT_PASSWORD"),
 		WebDist:      env("WEB_DIST", "./public"),
 		Location:     loc,
 		AmapWebKey:   env("AMAP_WEB_SERVICE_KEY", ""),

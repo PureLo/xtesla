@@ -4,6 +4,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { loadAMap, type AMapNamespace } from '../amap'
 import { readCache, writeCache } from '../cache'
+import { locale, t } from '../i18n'
+import { theme } from '../theme'
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../utils/geo'
 
 const ACCENT_COLOR = '#d81f2a'
@@ -57,7 +59,7 @@ const props = withDefaults(
     places: () => [],
     markers: () => [],
     markerUnit: '',
-    markerActionLabel: '查看',
+    markerActionLabel: '',
     height: '190px',
     placePadding: 0,
     showEndpoints: false,
@@ -88,22 +90,25 @@ let lastMarkerClickAt = 0
 const districtBoundaryCache = new Map<string, number[][][]>()
 
 const hasCenter = computed(() => props.lat != null && props.lng != null)
+const actionLabel = computed(
+  () => props.markerActionLabel || t('common.view'),
+)
 const selectedMarker = computed(() => {
   const index = selectedMarkerIndex.value
   return index == null ? null : props.markers[index] ?? null
 })
 const engineLabel = computed(() => {
   if (engine.value === 'amap') {
-    return '高德地图'
+    return t('map.amap')
   }
   if (engine.value === 'leaflet') {
     return 'OSM'
   }
-  return '地图加载中'
+  return t('map.loadingEngine')
 })
 const engineTitle = computed(() => {
   if (engine.value === 'leaflet' && !import.meta.env.VITE_AMAP_KEY?.trim()) {
-    return '未配置 VITE_AMAP_KEY，当前使用 OSM 备用地图'
+    return t('map.osmFallbackTitle')
   }
   return engineLabel.value
 })
@@ -198,7 +203,7 @@ function openSelectedMarker() {
 function cityMarkerHTML(place: MapPlace, transform = ''): string {
   const name = escapeHTML(place.name)
   const visits = Math.max(0, Math.round(place.visits))
-  return `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;pointer-events:none;${transform}"><span style="width:11px;height:11px;flex:none;border:2px solid #fff;border-radius:50%;background:${PLACE_COLOR};box-shadow:0 2px 8px rgba(18,24,38,.35)"></span><span style="display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(79,125,95,.2);border-radius:7px;color:#315641;background:rgba(255,255,255,.94);box-shadow:0 3px 10px rgba(18,24,38,.14);font-size:11px;font-weight:700;line-height:1">${name}<small style="color:#6f8f7a;font-size:8px;font-weight:700">${visits}天</small></span></div>`
+  return `<div style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap;pointer-events:none;${transform}"><span style="width:11px;height:11px;flex:none;border:2px solid #fff;border-radius:50%;background:${PLACE_COLOR};box-shadow:0 2px 8px rgba(18,24,38,.35)"></span><span style="display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(79,125,95,.2);border-radius:7px;color:#315641;background:rgba(255,255,255,.94);box-shadow:0 3px 10px rgba(18,24,38,.14);font-size:11px;font-weight:700;line-height:1">${name}<small style="color:#6f8f7a;font-size:8px;font-weight:700">${visits}${t('unit.daysShort')}</small></span></div>`
 }
 
 async function initMap() {
@@ -220,7 +225,9 @@ async function initMap() {
       return
     } catch (error) {
       loadWarning.value =
-        error instanceof Error ? `${error.message}，已切换 OSM` : '高德地图加载失败'
+        error instanceof Error
+          ? t('error.amapFallback', { message: error.message })
+          : t('error.amapFailed')
     }
   }
 
@@ -238,6 +245,10 @@ function initAMap(AMap: AMapNamespace) {
     center: [center.lng, center.lat],
     viewMode: '2D',
     resizeEnable: true,
+    mapStyle:
+      theme.value === 'dark'
+        ? 'amap://styles/dark'
+        : 'amap://styles/normal',
   })
   amap.on('click', handleMapClick)
   renderAMap()
@@ -294,12 +305,12 @@ function renderAMap() {
       const start = new AMap.Marker({
         position: positions[0],
         anchor: 'center',
-        content: markerHTML('起', START_COLOR),
+        content: markerHTML(t('map.startShort'), START_COLOR),
       })
       const end = new AMap.Marker({
         position: positions[positions.length - 1],
         anchor: 'center',
-        content: markerHTML('终', ACCENT_COLOR),
+        content: markerHTML(t('map.endShort'), ACCENT_COLOR),
       })
       amap.add([start, end])
       amapOverlays.push(start, end)
@@ -583,13 +594,13 @@ function renderLeaflet() {
     if (props.showEndpoints) {
       const startIcon = L.divIcon({
         className: '',
-        html: markerHTML('起', START_COLOR),
+        html: markerHTML(t('map.startShort'), START_COLOR),
         iconSize: [24, 24],
         iconAnchor: [12, 12],
       })
       const endIcon = L.divIcon({
         className: '',
-        html: markerHTML('终', ACCENT_COLOR),
+        html: markerHTML(t('map.endShort'), ACCENT_COLOR),
         iconSize: [24, 24],
         iconAnchor: [12, 12],
       })
@@ -828,6 +839,17 @@ watch(
   { deep: true },
 )
 
+watch([locale, theme], () => {
+  if (amap) {
+    amap.setMapStyle?.(
+      theme.value === 'dark'
+        ? 'amap://styles/dark'
+        : 'amap://styles/normal',
+    )
+  }
+  render()
+})
+
 onBeforeUnmount(() => {
   document.body.style.overflow = bodyOverflow
   if (amap) {
@@ -856,21 +878,21 @@ onBeforeUnmount(() => {
       v-if="!expanded && props.markers.length === 0"
       class="map-open-guard"
       type="button"
-      aria-label="全屏查看地图"
+      :aria-label="t('map.fullscreenAria')"
       @click="openFullscreen"
     ></button>
     <span class="map-engine" :title="engineTitle">{{ engineLabel }}</span>
     <span v-if="!expanded && !selectedMarker" class="map-expand-hint">
-      点击全屏
+      {{ t('map.tapFullscreen') }}
     </span>
     <button
       v-if="expanded"
       class="map-close"
       type="button"
-      aria-label="关闭全屏地图"
+      :aria-label="t('map.closeAria')"
       @click.stop="closeFullscreen"
     >
-      关闭
+      {{ t('map.close') }}
     </button>
     <button
       v-if="selectedMarker"
@@ -882,9 +904,9 @@ onBeforeUnmount(() => {
       <span class="map-marker-popup-count">
         {{ selectedMarker.label }} {{ markerUnit }}
       </span>
-      <strong>{{ selectedMarker.name || '已选地点' }}</strong>
+      <strong>{{ selectedMarker.name || t('common.selectedPlace') }}</strong>
       <span class="map-marker-popup-action">
-        {{ markerActionLabel }} ›
+        {{ actionLabel }} ›
       </span>
     </button>
     <span v-if="loadWarning" class="map-warning">{{ loadWarning }}</span>

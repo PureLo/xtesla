@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { t } from '../i18n'
+import type { MessageKey } from '../i18n'
+
 export interface RangeOption {
   value: string
-  label: string
+  labelKey: MessageKey
 }
 
 defineProps<{
@@ -26,7 +29,7 @@ const emit = defineEmits<{
       :aria-selected="modelValue === option.value"
       @click="emit('update:modelValue', option.value)"
     >
-      {{ option.label }}
+      {{ t(option.labelKey) }}
     </button>
   </div>
 </template>

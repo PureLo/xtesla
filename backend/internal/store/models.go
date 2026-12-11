@@ -37,6 +37,7 @@ type VehicleStatus struct {
 	IsFrontDefrosterOn *bool      `json:"is_front_defroster_on"`
 	IsRearDefrosterOn  *bool      `json:"is_rear_defroster_on"`
 	FanStatus          *int       `json:"fan_status"`
+	SentryMode         *bool      `json:"sentry_mode"`
 	Heading            *int       `json:"heading"`
 	Latitude           *float64   `json:"latitude"`
 	Longitude          *float64   `json:"longitude"`

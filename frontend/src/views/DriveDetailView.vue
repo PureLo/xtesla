@@ -6,6 +6,7 @@ import { readCacheStale, writeCache } from '../cache'
 import DriveChart from '../components/DriveChart.vue'
 import LocationMap from '../components/LocationMap.vue'
 import { enrichDriveAddresses } from '../geocode'
+import { t, unitLabel } from '../i18n'
 import { usePageLoading } from '../refresh'
 import type { DriveDetail } from '../types'
 import {
@@ -56,7 +57,7 @@ async function loadDrive() {
   refreshing.value = true
   const driveID = Number(route.params.id)
   if (!Number.isInteger(driveID) || driveID <= 0) {
-    error.value = '无效的行程 ID'
+    error.value = t('error.invalidDrive')
     loading.value = false
     refreshing.value = false
     return
@@ -77,7 +78,8 @@ async function loadDrive() {
     writeCache(key, fresh, DRIVE_DETAIL_CACHE_TTL)
     void enrichDriveAddresses([detail.value.drive])
   } catch (loadError) {
-    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    error.value =
+      loadError instanceof Error ? loadError.message : t('error.loadFailed')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -90,7 +92,9 @@ onMounted(loadDrive)
 
 <template>
   <section class="view">
-    <RouterLink to="/drives" class="back-link">‹ 返回行程</RouterLink>
+    <RouterLink to="/drives" class="back-link">
+      {{ t('detail.backDrives') }}
+    </RouterLink>
 
     <template v-if="loading">
       <article class="card detail-route-skeleton">
@@ -116,7 +120,7 @@ onMounted(loadDrive)
       </div>
       <article class="card">
         <div class="section-head">
-          <h2>行程轨迹</h2>
+          <h2>{{ t('detail.tripTrack') }}</h2>
         </div>
         <span class="skeleton detail-map-skeleton"></span>
       </article>
@@ -124,16 +128,20 @@ onMounted(loadDrive)
 
     <div v-else-if="error" class="state-card error-state">
       <p>{{ error }}</p>
-      <RouterLink to="/drives" class="button">返回列表</RouterLink>
+      <RouterLink to="/drives" class="button">
+        {{ t('detail.backList') }}
+      </RouterLink>
     </div>
 
     <template v-else-if="detail">
       <article class="card trip-route-card">
         <div class="trip-route-stop">
-          <span class="trip-route-marker start" aria-hidden="true">起</span>
+          <span class="trip-route-marker start" aria-hidden="true">
+            {{ t('map.startShort') }}
+          </span>
           <div class="trip-route-copy">
             <div class="trip-route-meta">
-              <span>起点</span>
+              <span>{{ t('detail.startPoint') }}</span>
               <time :datetime="detail.drive.start_date">
                 {{ formatDateTime(detail.drive.start_date) }}
               </time>
@@ -150,17 +158,21 @@ onMounted(loadDrive)
         <div class="trip-route-connector" aria-hidden="true"></div>
 
         <div class="trip-route-stop">
-          <span class="trip-route-marker end" aria-hidden="true">终</span>
+          <span class="trip-route-marker end" aria-hidden="true">
+            {{ t('map.endShort') }}
+          </span>
           <div class="trip-route-copy">
             <div class="trip-route-meta">
-              <span>终点</span>
+              <span>{{ t('detail.endPoint') }}</span>
               <time
                 v-if="detail.drive.end_date"
                 :datetime="detail.drive.end_date"
               >
                 {{ formatDateTime(detail.drive.end_date) }}
               </time>
-              <span v-else class="trip-route-active">进行中</span>
+              <span v-else class="trip-route-active">
+                {{ t('common.inProgress') }}
+              </span>
             </div>
             <p
               class="trip-route-address"
@@ -174,27 +186,27 @@ onMounted(loadDrive)
 
       <div class="metric-grid detail-metrics">
         <article class="metric-card card">
-          <span>行驶距离</span>
+          <span>{{ t('detail.distance') }}</span>
           <strong>{{ formatKm(detail.drive.distance_km) }}</strong>
         </article>
         <article class="metric-card card">
-          <span>行驶时长</span>
+          <span>{{ t('detail.duration') }}</span>
           <strong>{{ formatDuration(detail.drive.duration_min) }}</strong>
         </article>
         <article class="metric-card card">
-          <span>平均速度</span>
+          <span>{{ t('detail.avgSpeed') }}</span>
           <strong>{{ formatNumber(avgSpeed, 0) }}<small> km/h</small></strong>
         </article>
         <article class="metric-card card">
-          <span>最高速度</span>
+          <span>{{ t('detail.maxSpeed') }}</span>
           <strong>{{ detail.drive.speed_max_kmh ?? '--' }}<small> km/h</small></strong>
         </article>
       </div>
 
       <article v-if="hasMap" class="card">
         <div class="section-head">
-          <h2>行程轨迹</h2>
-          <span>{{ detail.points.length }} 个采样点</span>
+          <h2>{{ t('detail.tripTrack') }}</h2>
+          <span>{{ detail.points.length }} {{ unitLabel('unit.samples', detail.points.length) }}</span>
         </div>
         <LocationMap
           :lat="mapLat"
@@ -206,7 +218,7 @@ onMounted(loadDrive)
 
       <article v-if="detail.points.length > 1" class="card">
         <div class="section-head">
-          <h2>速度与电量</h2>
+          <h2>{{ t('detail.speedBattery') }}</h2>
         </div>
         <DriveChart :points="detail.points" />
       </article>

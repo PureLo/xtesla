@@ -5,6 +5,8 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { BatteryRangePoint } from '../types'
+import { locale, localeTag, t } from '../i18n'
+import { theme } from '../theme'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
@@ -30,7 +32,7 @@ function spanLabelFormat(spanMs: number): (value: number) => string {
       return ''
     }
     if (spanHours <= 24) {
-      return date.toLocaleTimeString('zh-CN', {
+      return date.toLocaleTimeString(localeTag(), {
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
@@ -38,9 +40,9 @@ function spanLabelFormat(spanMs: number): (value: number) => string {
     }
     if (spanHours <= 24 * 7) {
       return `${date.getMonth() + 1}/${date.getDate()} ${date.toLocaleTimeString(
-        'zh-CN',
+        localeTag(),
         { hour: '2-digit', hour12: false },
-      )}时`
+      )}${t('chart.hourShort')}`
     }
     if (spanHours <= 24 * 120) {
       return `${date.getMonth() + 1}/${date.getDate()}`
@@ -153,23 +155,25 @@ function tooltipFormatter(params: unknown): string {
     return ''
   }
   const dateLabel = `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${date.toLocaleTimeString(
-    'zh-CN',
+    localeTag(),
     { hour: '2-digit', minute: '2-digit', hour12: false },
   )}`
   const rows = items
     .map((item) => {
       const value = item.value?.[1]
-      if (item.seriesName === '剩余电量') {
-        return `<span style="color:${BATTERY_COLOR}">●</span> 剩余电量 <strong>${formatBattery(value)}</strong>`
+      if (item.seriesName === t('chart.remainingBattery')) {
+        return `<span style="color:${BATTERY_COLOR}">●</span> ${t('chart.remainingBattery')} <strong>${formatBattery(value)}</strong>`
       }
-      if (item.seriesName === '剩余续航') {
-        return `<span style="color:${RANGE_COLOR}">●</span> 剩余续航 <strong>${formatRange(value)}</strong>`
+      if (item.seriesName === t('chart.remainingRange')) {
+        return `<span style="color:${RANGE_COLOR}">●</span> ${t('chart.remainingRange')} <strong>${formatRange(value)}</strong>`
       }
       return ''
     })
     .filter(Boolean)
     .join('<br/>')
-  return `<div style="font-size:11px;line-height:1.7;color:#121826"><span style="color:#8a94a3">${dateLabel}</span><br/>${rows}</div>`
+  const textColor = theme.value === 'dark' ? '#e6edf6' : '#121826'
+  const mutedColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
+  return `<div style="font-size:11px;line-height:1.7;color:${textColor}"><span style="color:${mutedColor}">${dateLabel}</span><br/>${rows}</div>`
 }
 
 function render() {
@@ -192,6 +196,10 @@ function render() {
   const batteryAligned = alignedData(batteryKnown, timeline)
   const rangeAligned = alignedData(rangeKnown, timeline)
   const fullRangeAxisMax = actualFullRange(batteryAligned, rangeAligned)
+  const axisColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
+  const axisLine = theme.value === 'dark' ? '#344050' : '#dfe5ec'
+  const splitLine = theme.value === 'dark' ? '#263140' : '#edf1f5'
+  const legendColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
 
   chart.setOption({
     animationDuration: 300,
@@ -201,7 +209,7 @@ function render() {
       itemWidth: 10,
       itemHeight: 6,
       itemGap: 10,
-      textStyle: { color: '#8a94a3', fontSize: 9 },
+      textStyle: { color: legendColor, fontSize: 9 },
     },
     tooltip: {
       trigger: 'axis',
@@ -212,10 +220,10 @@ function render() {
       type: 'time',
       min: first,
       max: last,
-      axisLine: { lineStyle: { color: '#dfe5ec' } },
+      axisLine: { lineStyle: { color: axisLine } },
       axisLabel: {
         hideOverlap: true,
-        color: '#8a94a3',
+        color: axisColor,
         fontSize: 10,
         formatter: formatAxisLabel,
       },
@@ -231,7 +239,7 @@ function render() {
         position: 'left',
         axisLine: { show: false },
         axisTick: { show: false },
-        splitLine: { lineStyle: { color: '#edf1f5' } },
+        splitLine: { lineStyle: { color: splitLine } },
         axisLabel: {
           color: BATTERY_COLOR,
           fontSize: 9,
@@ -256,7 +264,7 @@ function render() {
     ],
     series: [
       {
-        name: '剩余电量',
+        name: t('chart.remainingBattery'),
         type: 'line',
         yAxisIndex: 0,
         color: BATTERY_COLOR,
@@ -269,7 +277,7 @@ function render() {
         z: 3,
       },
       {
-        name: '剩余续航',
+        name: t('chart.remainingRange'),
         type: 'line',
         yAxisIndex: 1,
         color: RANGE_COLOR,
@@ -290,7 +298,7 @@ onMounted(() => {
   render()
   window.addEventListener('resize', resize)
 })
-watch(() => props.points, render, { deep: true })
+watch([() => props.points, theme, locale], render, { deep: true })
 onUnmounted(() => {
   window.removeEventListener('resize', resize)
   chart?.dispose()

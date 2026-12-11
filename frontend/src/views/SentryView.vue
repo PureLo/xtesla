@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
+import { t, unitLabel } from '../i18n'
 import ListSkeleton from '../components/ListSkeleton.vue'
 import RangeCustom from '../components/RangeCustom.vue'
 import RangeStats from '../components/RangeStats.vue'
@@ -23,6 +24,7 @@ import {
   formatDuration,
   formatNumber,
   formatTime,
+  formatWeekday,
 } from '../utils'
 import { loadPrimaryVehicle } from '../vehicles'
 
@@ -57,13 +59,13 @@ const sentryDays = computed(() => {
 
 const rangeLabel = computed(() => {
   if (rangeMode.value === 'today') {
-    return '今天'
+    return t('range.today')
   }
   if (rangeMode.value === '7') {
-    return '近 7 天'
+    return t('range.last7')
   }
   if (rangeMode.value === '30') {
-    return '近 30 天'
+    return t('range.last30')
   }
   return `${formatRangeDate(customStart.value)} - ${formatRangeDate(customEnd.value)}`
 })
@@ -79,11 +81,11 @@ const averagePerActiveDay = computed(() => {
 const lastDayLabel = computed(() => {
   const value = sentry.value?.summary.last_trigger_at
   if (!value) {
-    return '暂无'
+    return t('sentry.noRecent')
   }
   const target = new Date(value)
   if (Number.isNaN(target.getTime())) {
-    return '暂无'
+    return t('sentry.noRecent')
   }
   const today = new Date()
   const targetDay = new Date(
@@ -100,20 +102,20 @@ const lastDayLabel = computed(() => {
     (todayDay.getTime() - targetDay.getTime()) / (24 * 60 * 60 * 1000),
   )
   if (diff === 0) {
-    return '今天'
+    return t('sentry.today')
   }
   if (diff === 1) {
-    return '昨天'
+    return t('sentry.yesterday')
   }
   if (diff > 1 && diff < 7) {
-    return `${diff} 天前`
+    return t('sentry.daysAgo', { count: diff })
   }
   return `${target.getMonth() + 1}.${String(target.getDate()).padStart(2, '0')}`
 })
 
 const lastTimeLabel = computed(() => {
   const value = sentry.value?.summary.last_trigger_at
-  return value ? formatDateTime(value) : '暂无记录'
+  return value ? formatDateTime(value) : t('sentry.noRecord')
 })
 
 const events = computed(() => sentry.value?.events ?? [])
@@ -124,28 +126,28 @@ const stats = computed(() => {
   return [
     {
       key: 'triggers',
-      label: '触发次数',
+      label: t('sentry.triggers'),
       value: String(summary?.triggers ?? 0),
-      unit: '次',
-      foot: `${summary?.sessions ?? 0} 个时间段`,
+      unit: unitLabel('unit.times', summary?.triggers ?? 0),
+      foot: t('sentry.sessionsFoot', { count: summary?.sessions ?? 0 }),
     },
     {
       key: 'active-days',
-      label: '活跃天数',
+      label: t('sentry.activeDays'),
       value: String(summary?.active_days ?? 0),
-      unit: '天',
-      foot: `日均 ${averagePerActiveDay.value} 次`,
+      unit: unitLabel('unit.days', summary?.active_days ?? 0),
+      foot: t('sentry.dailyAvg', { value: averagePerActiveDay.value }),
     },
     {
       key: 'locations',
-      label: '涉及地点',
+      label: t('sentry.locations'),
       value: String(summary?.locations ?? 0),
-      unit: '处',
-      foot: '按地址去重',
+      unit: unitLabel('unit.places', summary?.locations ?? 0),
+      foot: t('sentry.dedupe'),
     },
     {
       key: 'last-trigger',
-      label: '最近触发',
+      label: t('sentry.latestTrigger'),
       value: lastDayLabel.value,
       foot: lastTimeLabel.value,
     },
@@ -197,12 +199,12 @@ function eventWeekday(value: string): string {
   if (Number.isNaN(date.getTime())) {
     return ''
   }
-  return new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(date)
+  return formatWeekday(value)
 }
 
 function eventTimeLabel(event: SentryEvent): string {
   if (event.trigger_count <= 1) {
-    return `${formatTime(event.start_at)} · 单次触发`
+    return `${formatTime(event.start_at)} · ${t('sentry.singleTrigger')}`
   }
   return `${formatTime(event.start_at)} – ${formatTime(event.end_at)} · ${formatDuration(
     event.duration_min,
@@ -266,7 +268,7 @@ async function loadSentry(reset: boolean, initial = false) {
   } catch (loadError) {
     if (version === requestVersion) {
       error.value =
-        loadError instanceof Error ? loadError.message : '加载失败'
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
     }
   } finally {
     if (version === requestVersion && (initial || reset)) {
@@ -283,13 +285,14 @@ async function initialLoad() {
   try {
     const vehicle = await loadPrimaryVehicle()
     if (!vehicle) {
-      error.value = 'TeslaMate 中还没有车辆数据'
+      error.value = t('error.noVehicle')
       return
     }
     vehicleID = vehicle.id
     await loadSentry(true, true)
   } catch (loadError) {
-    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    error.value =
+      loadError instanceof Error ? loadError.message : t('error.loadFailed')
   } finally {
     initialLoading.value = false
   }
@@ -335,10 +338,10 @@ onMounted(() => {
     <div class="view-head">
       <div class="sentry-head-actions">
         <RouterLink to="/" class="sentry-back-link">
-          ‹ 车辆
+          {{ t('sentry.back') }}
         </RouterLink>
         <span v-if="sentry?.available" class="count-badge">
-          {{ rangeLabel }} · {{ sentry.summary.triggers }} 次
+          {{ t('sentry.badge', { range: rangeLabel, count: sentry.summary.triggers }) }}
         </span>
       </div>
     </div>
@@ -347,7 +350,7 @@ onMounted(() => {
       <RangeTabs
         :model-value="rangeMode"
         :options="RANGE_OPTIONS"
-        aria-label="哨兵时间范围"
+        :aria-label="t('range.ariaSentry')"
         @update:model-value="setRange"
       />
     </div>
@@ -364,7 +367,7 @@ onMounted(() => {
 
       <article class="card sentry-trend-card">
         <div class="section-head">
-          <h2>触发趋势</h2>
+          <h2>{{ t('sentry.trend') }}</h2>
           <span class="skeleton skeleton-line sentry-skeleton-meta"></span>
         </div>
         <div class="sentry-trend-bars" aria-hidden="true">
@@ -383,7 +386,7 @@ onMounted(() => {
 
       <article class="card sentry-list-card sentry-list-skeleton">
         <div class="section-head">
-          <h2>触发记录</h2>
+          <h2>{{ t('sentry.records') }}</h2>
           <span class="skeleton skeleton-line sentry-skeleton-meta"></span>
         </div>
         <ListSkeleton kind="sentry" :count="5" compact />
@@ -393,7 +396,7 @@ onMounted(() => {
     <div v-else-if="error && !sentry" class="state-card error-state">
       <p>{{ error }}</p>
       <button class="button" type="button" @click="initialLoad">
-        重试
+        {{ t('common.retry') }}
       </button>
     </div>
 
@@ -409,15 +412,15 @@ onMounted(() => {
 
         <article class="card sentry-trend-card">
           <div class="section-head">
-            <h2>触发趋势</h2>
-            <span>{{ trend.length }} 天</span>
+            <h2>{{ t('sentry.trend') }}</h2>
+            <span>{{ t('sentry.daysCount', { count: trend.length }) }}</span>
           </div>
           <div class="sentry-trend-bars">
             <div
               v-for="day in trend"
               :key="day.date"
               class="sentry-trend-column"
-              :title="`${day.date} · ${day.count} 次`"
+              :title="`${day.date} · ${day.count} ${unitLabel('unit.times', day.count)}`"
             >
               <i
                 class="sentry-trend-bar"
@@ -434,8 +437,8 @@ onMounted(() => {
 
         <article class="card sentry-list-card async-reveal">
           <div class="section-head">
-            <h2>触发记录</h2>
-            <span>{{ sentry.total }} 个时间段</span>
+            <h2>{{ t('sentry.records') }}</h2>
+            <span>{{ t('sentry.periodsCount', { count: sentry.total }) }}</span>
           </div>
 
           <div v-if="events.length" class="sentry-event-list">
@@ -456,7 +459,7 @@ onMounted(() => {
                 class="sentry-event-count"
                 :class="{ multiple: event.trigger_count > 1 }"
               >
-                {{ event.trigger_count }} 次
+                {{ event.trigger_count }} {{ unitLabel('unit.times', event.trigger_count) }}
               </span>
             </article>
             <button
@@ -466,10 +469,10 @@ onMounted(() => {
               :disabled="loadingMore"
               @click="loadMore"
             >
-              {{ loadingMore ? '加载中...' : '加载更多' }}
+              {{ loadingMore ? t('common.loading') : t('common.loadMore') }}
             </button>
           </div>
-          <p v-else class="empty-text">所选时间范围内没有哨兵触发记录</p>
+          <p v-else class="empty-text">{{ t('sentry.noEvents') }}</p>
         </article>
       </template>
 
@@ -480,10 +483,8 @@ onMounted(() => {
             <path d="M9 9l6 6m0-6-6 6" />
           </svg>
         </span>
-        <p>{{ sentry.reason || '暂无哨兵数据源' }}</p>
-        <small>
-          将微信版 TeslaMate 的 config 目录只读挂载到 /wemate 后即可显示。
-        </small>
+        <p>{{ sentry.reason || t('sentry.unavailable') }}</p>
+        <small>{{ t('sentry.mountNote') }}</small>
       </div>
     </template>
   </section>

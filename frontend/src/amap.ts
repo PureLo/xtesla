@@ -34,14 +34,15 @@ export function loadAMap(key: string, securityCode?: string): Promise<AMapNamesp
         return
       }
       loader = null
-      reject(new Error('高德地图脚本已加载，但 AMap 对象不存在'))
+      reject(new Error(t('error.amapMissing')))
     }
     script.onerror = () => {
       loader = null
-      reject(new Error('高德地图脚本加载失败'))
+      reject(new Error(t('error.amapFailed')))
     }
     document.head.appendChild(script)
   })
 
   return loader
 }
+import { t } from './i18n'

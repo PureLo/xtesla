@@ -8,6 +8,24 @@
     />
     <meta name="theme-color" content="#f2f5f8" />
     <meta name="description" content="xtesla · TeslaMate 移动端车辆看板" />
+    <script>
+      (() => {
+        try {
+          const saved = localStorage.getItem('xtesla:theme');
+          const dark =
+            saved === 'dark' ||
+            (!saved && matchMedia('(prefers-color-scheme: dark)').matches);
+          const theme = dark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+          document
+            .querySelector('meta[name="theme-color"]')
+            ?.setAttribute('content', dark ? '#0c1118' : '#f2f5f8');
+        } catch {
+          // Keep the light defaults when storage is unavailable.
+        }
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />

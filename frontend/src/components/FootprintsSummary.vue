@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
 import { RouterLink } from 'vue-router'
+import { t } from '../i18n'
 import type { Footprints } from '../types'
 import { formatKm, formatNumber } from '../utils'
 const LocationMap = defineAsyncComponent(() => import('./LocationMap.vue'))
@@ -47,7 +48,7 @@ const averageTripKm = computed(() => {
 const rangeLabel = computed(() => {
   const summary = props.footprints?.summary
   if (!summary?.first_drive_at || !summary.last_drive_at) {
-    return '暂无完整时间范围'
+    return t('range.noFullRange')
   }
   return `${formatMonth(summary.first_drive_at)} – ${formatMonth(summary.last_drive_at)}`
 })
@@ -65,10 +66,10 @@ function formatMonth(value: string): string {
   <section class="stats-footprints">
     <div class="section-head stats-footprints-head">
       <div class="stats-footprints-head-main">
-        <h2>城市足迹</h2>
+        <h2>{{ t('footprints.title') }}</h2>
       </div>
       <RouterLink to="/footprints" class="stats-footprints-link">
-        完整足迹 ›
+        {{ t('footprints.viewAll') }}
       </RouterLink>
     </div>
 
@@ -87,7 +88,7 @@ function formatMonth(value: string): string {
 
       <article class="card footprint-map-card stats-footprints-map-card">
         <div class="section-head">
-          <h2>到访城市</h2>
+          <h2>{{ t('footprints.visitedCities') }}</h2>
           <span class="skeleton skeleton-line stats-footprints-meta-skeleton"></span>
         </div>
         <span class="skeleton stats-footprints-map-skeleton"></span>
@@ -97,7 +98,7 @@ function formatMonth(value: string): string {
     <template v-else-if="footprints">
       <div class="footprint-summary async-reveal">
         <article class="footprint-kpi card">
-          <span>累计里程</span>
+          <span>{{ t('footprints.totalDistance') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 19c4 0 4-14 8-14 2.5 0 4 2 4 4" />
@@ -112,7 +113,7 @@ function formatMonth(value: string): string {
           <small>{{ rangeLabel }}</small>
         </article>
         <article class="footprint-kpi card">
-          <span>历史行程</span>
+          <span>{{ t('footprints.tripHistory') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M5 17h14M6 17l1.2-5.2A2 2 0 0 1 9.1 10h5.8a2 2 0 0 1 1.9 1.8L18 17" />
@@ -120,10 +121,16 @@ function formatMonth(value: string): string {
             </svg>
           </i>
           <strong>{{ footprints.summary.total_drives }}</strong>
-          <small>平均 {{ formatKm(averageTripKm, 0) }} / 次</small>
+          <small>
+            {{
+              t('footprints.avgPerTrip', {
+                distance: formatKm(averageTripKm, 0),
+              })
+            }}
+          </small>
         </article>
         <article class="footprint-kpi card">
-          <span>到访省份</span>
+          <span>{{ t('footprints.provinces') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m4 6 5-2 6 2 5-2v14l-5 2-6-2-5 2V6Z" />
@@ -131,10 +138,10 @@ function formatMonth(value: string): string {
             </svg>
           </i>
           <strong>{{ footprints.summary.province_count }}</strong>
-          <small>依据行程地点</small>
+          <small>{{ t('footprints.basedOnTrips') }}</small>
         </article>
         <article class="footprint-kpi card">
-          <span>到访城市</span>
+          <span>{{ t('footprints.cities') }}</span>
           <i class="footprint-kpi-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 20V9h6v11m0-7h6v7m0-4h4v4" />
@@ -142,14 +149,14 @@ function formatMonth(value: string): string {
             </svg>
           </i>
           <strong>{{ footprints.summary.city_count }}</strong>
-          <small>不重复统计</small>
+          <small>{{ t('footprints.unique') }}</small>
         </article>
       </div>
 
       <article class="card footprint-map-card stats-footprints-map-card async-reveal">
         <div class="section-head">
-          <h2>到访城市</h2>
-          <span>{{ places.length }} 个城市</span>
+          <h2>{{ t('footprints.visitedCities') }}</h2>
+          <span>{{ t('footprints.cityCount', { count: places.length }) }}</span>
         </div>
         <div v-if="hasMap && mapCenter" class="footprint-map-body stats-footprints-map">
           <Suspense>
@@ -165,11 +172,11 @@ function formatMonth(value: string): string {
             </template>
           </Suspense>
         </div>
-        <p v-else class="empty-text">暂无可定位的到访城市</p>
+        <p v-else class="empty-text">{{ t('footprints.noCities') }}</p>
       </article>
     </template>
 
-    <p v-else class="stats-footprints-empty">暂无足迹数据</p>
+    <p v-else class="stats-footprints-empty">{{ t('footprints.noData') }}</p>
   </section>
 </template>
 

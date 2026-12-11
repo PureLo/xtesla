@@ -61,6 +61,20 @@ func (s *Server) handleVehicleStatus(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "vehicle status", err)
 		return
 	}
+	if s.statusMQTT != nil {
+		snapshot, mqttErr := s.statusMQTT.Snapshot(ctx, carID)
+		if mqttErr == nil {
+			if snapshot.ClimateOn != nil {
+				status.IsClimateOn = snapshot.ClimateOn
+				if !*snapshot.ClimateOn {
+					status.FanStatus = nil
+				}
+			}
+			status.SentryMode = snapshot.SentryMode
+		} else {
+			s.log.Debug("mqtt vehicle status unavailable", "car_id", carID, "error", mqttErr)
+		}
+	}
 	writeJSON(w, http.StatusOK, status)
 }
 

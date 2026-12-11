@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { readCache, readCacheStale, writeCache } from '../cache'
@@ -9,14 +16,15 @@ import RangeStats from '../components/RangeStats.vue'
 import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
 import RangeTabs from '../components/RangeTabs.vue'
 import { enrichChargeAddresses, enrichChargeMapPlaces } from '../geocode'
+import { chargeMapSummary, t, unitLabel } from '../i18n'
 import {
-  DEFAULT_RANGE,
   RANGE_OPTIONS,
-  defaultCustomRange,
   formatRangeDate,
   localDateKey,
   addDays,
   normalizeDateRange,
+  readRangePreference,
+  writeRangePreference,
 } from '../range'
 import type { RangeValue } from '../range'
 import { usePageLoading } from '../refresh'
@@ -38,7 +46,7 @@ const CHARGE_PAGE_STALE_TTL = 15 * 60 * 1000
 const CHARGE_MAP_CACHE_TTL = 5 * 60 * 1000
 type RangeMode = RangeValue | 'date'
 type ChargeViewMode = 'list' | 'map'
-const customRange = defaultCustomRange()
+const savedRange = readRangePreference('charges')
 const LocationMap = defineAsyncComponent(
   () => import('../components/LocationMap.vue'),
 )
@@ -64,10 +72,11 @@ const chargeMapLoading = ref(false)
 const chargeMapError = ref('')
 const viewMode = ref<ChargeViewMode>('list')
 const chargeMapRangeKey = ref('')
-const rangeMode = ref<RangeMode>(initialDate ? 'date' : DEFAULT_RANGE)
+const modeBar = ref<HTMLElement | null>(null)
+const rangeMode = ref<RangeMode>(initialDate ? 'date' : savedRange.mode)
 const dateFilter = ref(initialDate)
-const customStart = ref(customRange.start)
-const customEnd = ref(customRange.end)
+const customStart = ref(savedRange.start)
+const customEnd = ref(savedRange.end)
 let vehicleID: number | null = null
 let requestVersion = 0
 let chargeMapVersion = 0
@@ -97,13 +106,13 @@ const rangeLabel = computed(() => {
     return formatRangeDate(dateFilter.value)
   }
   if (rangeMode.value === 'today') {
-    return '今天'
+    return t('range.today')
   }
   if (rangeMode.value === '7') {
-    return '近 7 天'
+    return t('range.last7')
   }
   if (rangeMode.value === '30') {
-    return '近 30 天'
+    return t('range.last30')
   }
   return `${formatRangeDate(customStart.value)} - ${formatRangeDate(customEnd.value)}`
 })
@@ -123,25 +132,25 @@ const stats = computed(() => {
   return [
     {
       key: 'charges',
-      label: '充电次数',
+      label: t('charges.count'),
       value: String(count),
-      unit: '次',
+      unit: unitLabel('unit.times', count),
     },
     {
       key: 'energy',
-      label: '快/慢充 kWh',
+      label: t('charges.fastSlowKwh'),
       value: `${formatEnergyShare(fastEnergyKWh.value)}/${formatEnergyShare(slowEnergyKWh.value)}`,
     },
     {
       key: 'duration',
-      label: '充电时长',
+      label: t('charges.duration'),
       value: formatCompactDuration(totalDurationMin.value),
     },
     {
       key: 'active-days',
-      label: '活跃天数',
+      label: t('charges.activeDays'),
       value: String(activeDays.value),
-      unit: '天',
+      unit: unitLabel('unit.days', activeDays.value),
     },
   ]
 })
@@ -165,8 +174,13 @@ function chargeMapPlaceName(place: ChargeMapPlace): string {
   if (name && name !== '未命名充电地点') {
     return name
   }
-  const type = chargeTypeLabel(place.charger_type)
-  return type === '充电' ? '充电地点' : `${type}地点`
+  if (place.charger_type === 'fast') {
+    return t('common.fastChargingPlace')
+  }
+  if (place.charger_type === 'slow') {
+    return t('common.slowChargingPlace')
+  }
+  return t('common.chargingPlace')
 }
 
 function chargeMarkerColor(type: ChargeMapPlace['charger_type']): string {
@@ -251,7 +265,9 @@ async function loadChargeMap(start: string, end: string) {
   } catch (loadError) {
     if (version === chargeMapVersion) {
       chargeMapError.value =
-        loadError instanceof Error ? loadError.message : '充电地图加载失败'
+        loadError instanceof Error
+          ? loadError.message
+          : t('error.chargeMapLoad')
     }
   } finally {
     if (version === chargeMapVersion) {
@@ -272,13 +288,38 @@ function ensureChargeMap() {
   void loadChargeMap(range.start, range.end)
 }
 
-function setViewMode(mode: ChargeViewMode) {
+async function setViewMode(mode: ChargeViewMode) {
   if (viewMode.value === mode) {
     return
   }
+  const previousTop = modeBar.value?.getBoundingClientRect().top
   viewMode.value = mode
   if (mode === 'map') {
     ensureChargeMap()
+  }
+  await nextTick()
+
+  const bar = modeBar.value
+  if (bar && previousTop != null) {
+    const delta = bar.getBoundingClientRect().top - previousTop
+    if (Math.abs(delta) > 1) {
+      window.scrollBy(0, delta)
+    }
+  }
+
+  const content = document.querySelector(
+    '.charge-map-card, .charge-list, .state-card',
+  )
+  if (!content) {
+    return
+  }
+  const rect = content.getBoundingClientRect()
+  const offset = 64
+  if (rect.top < offset || rect.top > window.innerHeight * 0.55) {
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + rect.top - offset),
+      behavior: 'smooth',
+    })
   }
 }
 
@@ -351,7 +392,7 @@ async function loadPage(reset: boolean, initial = false) {
   } catch (loadError) {
     if (version === requestVersion) {
       error.value =
-        loadError instanceof Error ? loadError.message : '加载失败'
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
     }
   } finally {
     if (version === requestVersion) {
@@ -368,13 +409,14 @@ async function initialLoad() {
   try {
     const vehicle = await loadPrimaryVehicle()
     if (!vehicle) {
-      error.value = 'TeslaMate 中还没有车辆数据'
+      error.value = t('error.noVehicle')
       return
     }
     vehicleID = vehicle.id
     await loadPage(true, true)
   } catch (loadError) {
-    error.value = loadError instanceof Error ? loadError.message : '加载失败'
+    error.value =
+      loadError instanceof Error ? loadError.message : t('error.loadFailed')
   } finally {
     initialLoading.value = false
   }
@@ -386,6 +428,7 @@ function setRange(mode: string) {
   }
   rangeMode.value = mode as RangeValue
   dateFilter.value = ''
+  persistFilter()
   if (route.query.date) {
     void router.replace({ path: '/charges' })
   }
@@ -393,14 +436,35 @@ function setRange(mode: string) {
 }
 
 function clearDate() {
-  setRange(DEFAULT_RANGE)
+  const preference = readRangePreference('charges')
+  rangeMode.value = preference.mode
+  customStart.value = preference.start
+  customEnd.value = preference.end
+  dateFilter.value = ''
+  if (route.query.date) {
+    void router.replace({ path: '/charges' })
+  }
+  void loadPage(true)
 }
 
 function applyCustomRange() {
   const range = normalizeDateRange(customStart.value, customEnd.value)
   customStart.value = range.start
   customEnd.value = range.end
+  persistFilter()
   void loadPage(true)
+}
+
+function persistFilter() {
+  if (rangeMode.value === 'date') {
+    return
+  }
+  writeRangePreference(
+    'charges',
+    rangeMode.value,
+    customStart.value,
+    customEnd.value,
+  )
 }
 
 function loadMore() {
@@ -418,7 +482,14 @@ watch(
       return
     }
     dateFilter.value = next
-    rangeMode.value = next ? 'date' : DEFAULT_RANGE
+    if (next) {
+      rangeMode.value = 'date'
+    } else {
+      const preference = readRangePreference('charges')
+      rangeMode.value = preference.mode
+      customStart.value = preference.start
+      customEnd.value = preference.end
+    }
     void loadPage(true)
   },
 )
@@ -435,10 +506,9 @@ onMounted(initialLoad)
       <RangeTabs
         :model-value="dateFilter ? '' : rangeMode"
         :options="RANGE_OPTIONS"
-        aria-label="充电时间范围"
+        :aria-label="t('range.ariaCharges')"
         @update:model-value="setRange"
       />
-      <span class="range-meta">{{ rangeLabel }}</span>
     </div>
 
     <RangeCustom
@@ -449,8 +519,14 @@ onMounted(initialLoad)
     />
 
     <div v-if="dateFilter" class="charge-date-chip">
-      <span>仅看 {{ formatRangeDate(dateFilter) }}</span>
-      <button type="button" aria-label="清除日期筛选" @click="clearDate">
+      <span>
+        {{ t('range.only', { date: formatRangeDate(dateFilter) }) }}
+      </span>
+      <button
+        type="button"
+        :aria-label="t('range.clearDate')"
+        @click="clearDate"
+      >
         ×
       </button>
     </div>
@@ -466,11 +542,15 @@ onMounted(initialLoad)
       :class="{ refreshing, 'async-reveal': !refreshing }"
     />
 
-    <div v-if="!error || charges.length" class="charge-mode-bar">
+    <div
+      v-if="!error || charges.length"
+      ref="modeBar"
+      class="charge-mode-bar"
+    >
       <div
         class="charge-mode-switch"
         role="tablist"
-        aria-label="充电展示方式"
+        :aria-label="t('charges.displayAria')"
       >
         <button
           type="button"
@@ -479,7 +559,7 @@ onMounted(initialLoad)
           :aria-selected="viewMode === 'list'"
           @click="setViewMode('list')"
         >
-          列表
+          {{ t('charges.list') }}
         </button>
         <button
           type="button"
@@ -488,7 +568,7 @@ onMounted(initialLoad)
           :aria-selected="viewMode === 'map'"
           @click="setViewMode('map')"
         >
-          地图
+          {{ t('charges.map') }}
         </button>
       </div>
     </div>
@@ -498,12 +578,17 @@ onMounted(initialLoad)
       class="card charge-map-card async-reveal"
     >
       <div class="section-head">
-        <h2>充电地图</h2>
+        <h2>{{ t('charges.mapTitle') }}</h2>
         <span v-if="chargeMap.length">
-          {{ chargeMapTruncated ? '前 ' : '' }}{{ chargeMap.length }} 个地点 ·
-          {{ mappedCharges }} 次
+          {{
+            chargeMapSummary(
+              chargeMap.length,
+              mappedCharges,
+              chargeMapTruncated,
+            )
+          }}
         </span>
-        <span v-else>当前范围</span>
+        <span v-else>{{ t('charges.currentRange') }}</span>
       </div>
 
       <div
@@ -521,7 +606,7 @@ onMounted(initialLoad)
           type="button"
           @click="loadChargeMap(filterRange.start, filterRange.end)"
         >
-          重试
+          {{ t('common.retry') }}
         </button>
       </div>
 
@@ -532,8 +617,8 @@ onMounted(initialLoad)
               :lat="chargeMapCenter.lat"
               :lng="chargeMapCenter.lng"
               :markers="chargeMapMarkers"
-              marker-unit="次"
-              marker-action-label="查看最近一次充电"
+              :marker-unit="t('unit.times')"
+              :marker-action-label="t('charges.mapAction')"
               height="100%"
               @marker-open="openChargeMapPlace"
             />
@@ -544,14 +629,14 @@ onMounted(initialLoad)
         </div>
       </template>
 
-      <p v-else class="charge-map-empty">当前范围暂无可定位的充电记录</p>
+      <p v-else class="charge-map-empty">{{ t('charges.mapEmpty') }}</p>
 
       <p
         v-if="chargeMap.length || chargeMapLoading || (initialLoading && !error)"
         class="charge-map-note"
       >
-        标记内数字为充电次数，点击标记可查看最近一次充电{{
-          chargeMapTruncated ? '；仅显示前 200 个地点' : ''
+        {{ t('charges.mapNote') }}{{
+          chargeMapTruncated ? t('charges.mapNoteTruncated') : ''
         }}
       </p>
     </article>
@@ -561,7 +646,9 @@ onMounted(initialLoad)
 
       <div v-else-if="error && charges.length === 0" class="state-card error-state">
         <p>{{ error }}</p>
-        <button class="button" type="button" @click="initialLoad">重试</button>
+        <button class="button" type="button" @click="initialLoad">
+          {{ t('common.retry') }}
+        </button>
       </div>
 
       <template v-else>
@@ -577,7 +664,7 @@ onMounted(initialLoad)
             <RouterLink
               class="charge-card-hit"
               :to="`/charges/${charge.id}`"
-              :aria-label="`查看充电 #${charge.id} 详情`"
+              :aria-label="t('charges.view', { id: charge.id })"
             >
               <div class="charge-head">
                 <div class="charge-copy">
@@ -590,7 +677,9 @@ onMounted(initialLoad)
                     >
                       {{ chargeTypeLabel(charge.charger_type) }}
                     </span>
-                    <span v-if="charge.ongoing" class="charge-live">充电中</span>
+                    <span v-if="charge.ongoing" class="charge-live">
+                      {{ t('common.chargingNow') }}
+                    </span>
                   </p>
                   <div
                     class="charge-place-row"
@@ -612,15 +701,15 @@ onMounted(initialLoad)
               </div>
               <div class="charge-metrics">
                 <div>
-                  <span>充电量</span>
+                  <span>{{ t('charges.energy') }}</span>
                   <strong>{{ formatKWh(charge.energy_added_kwh) }}</strong>
                 </div>
                 <div>
-                  <span>时长</span>
+                  <span>{{ t('drives.durationShort') }}</span>
                   <strong>{{ formatCompactDuration(charge.duration_min) }}</strong>
                 </div>
                 <div>
-                  <span>电量</span>
+                  <span>{{ t('charges.battery') }}</span>
                   <strong>{{ chargeLevelLabel(charge) }}</strong>
                 </div>
               </div>
@@ -628,7 +717,7 @@ onMounted(initialLoad)
           </article>
 
           <p v-if="charges.length === 0" class="state-card">
-            {{ rangeLabel }} 暂无充电记录
+            {{ t('charges.noRecords', { range: rangeLabel }) }}
           </p>
           <button
             v-if="hasMore"
@@ -637,7 +726,7 @@ onMounted(initialLoad)
             :disabled="loadingMore"
             @click="loadMore"
           >
-            {{ loadingMore ? '加载中...' : '加载更多' }}
+            {{ loadingMore ? t('common.loading') : t('common.loadMore') }}
           </button>
         </div>
       </template>
@@ -645,7 +734,9 @@ onMounted(initialLoad)
 
     <div v-else class="state-card error-state">
       <p>{{ error }}</p>
-      <button class="button" type="button" @click="initialLoad">重试</button>
+      <button class="button" type="button" @click="initialLoad">
+        {{ t('common.retry') }}
+      </button>
     </div>
   </section>
 </template>

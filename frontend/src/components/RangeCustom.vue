@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../i18n'
 
 const props = defineProps<{
   start: string
@@ -28,7 +29,7 @@ function updateEnd(event: Event) {
 <template>
   <div class="range-custom card">
     <label class="range-custom-field">
-      <span>开始</span>
+      <span>{{ t('common.start') }}</span>
       <input
         type="date"
         :value="start"
@@ -36,9 +37,9 @@ function updateEnd(event: Event) {
         @change="updateStart"
       />
     </label>
-    <span class="range-custom-separator">至</span>
+    <span class="range-custom-separator">{{ t('common.to') }}</span>
     <label class="range-custom-field">
-      <span>结束</span>
+      <span>{{ t('common.end') }}</span>
       <input
         type="date"
         :value="end"
@@ -52,7 +53,7 @@ function updateEnd(event: Event) {
       :disabled="invalid"
       @click="emit('apply')"
     >
-      查看
+      {{ t('common.apply') }}
     </button>
   </div>
 </template>

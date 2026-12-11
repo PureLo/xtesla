@@ -5,6 +5,8 @@ import { BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { MonthStat } from '../types'
+import { locale } from '../i18n'
+import { theme } from '../theme'
 
 echarts.use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
@@ -26,6 +28,9 @@ function render() {
   if (!chart) {
     chart = echarts.init(chartElement.value)
   }
+  const axisColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
+  const axisLine = theme.value === 'dark' ? '#344050' : '#dfe5ec'
+  const splitLine = theme.value === 'dark' ? '#263140' : '#edf1f5'
 
   chart.setOption({
     animationDuration: 350,
@@ -38,15 +43,15 @@ function render() {
       type: 'category',
       data: props.months.map((month) => month.month.slice(5)),
       axisTick: { show: false },
-      axisLine: { lineStyle: { color: '#dfe5ec' } },
-      axisLabel: { color: '#8a94a3', fontSize: 11 },
+      axisLine: { lineStyle: { color: axisLine } },
+      axisLabel: { color: axisColor, fontSize: 11 },
     },
     yAxis: {
       type: 'value',
       name: 'km',
-      nameTextStyle: { color: '#8a94a3', fontSize: 10 },
-      axisLabel: { color: '#8a94a3', fontSize: 10 },
-      splitLine: { lineStyle: { color: '#edf1f5' } },
+      nameTextStyle: { color: axisColor, fontSize: 10 },
+      axisLabel: { color: axisColor, fontSize: 10 },
+      splitLine: { lineStyle: { color: splitLine } },
     },
     series: [
       {
@@ -66,7 +71,7 @@ onMounted(() => {
   render()
   window.addEventListener('resize', resize)
 })
-watch(() => props.months, render, { deep: true })
+watch([() => props.months, theme, locale], render, { deep: true })
 onUnmounted(() => {
   window.removeEventListener('resize', resize)
   chart?.dispose()
