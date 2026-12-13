@@ -47,6 +47,23 @@ type VehicleStatus struct {
 	Stale              bool       `json:"stale"`
 }
 
+type ActivitySegment struct {
+	Kind            string    `json:"kind"`
+	StartDate       time.Time `json:"start_date"`
+	EndDate         time.Time `json:"end_date"`
+	DurationSeconds int64     `json:"duration_seconds"`
+}
+
+type VehicleActivity struct {
+	StartDate       time.Time         `json:"start_date"`
+	EndDate         time.Time         `json:"end_date"`
+	DurationSeconds int64             `json:"duration_seconds"`
+	DrivingSeconds  int64             `json:"driving_seconds"`
+	ChargingSeconds int64             `json:"charging_seconds"`
+	ParkedSeconds   int64             `json:"parked_seconds"`
+	Segments        []ActivitySegment `json:"segments"`
+}
+
 type DriveSummary struct {
 	ID             int        `json:"id"`
 	StartDate      time.Time  `json:"start_date"`

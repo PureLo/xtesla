@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onMounted,
+  ref,
+} from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
@@ -8,6 +14,7 @@ import RangeCustom from '../components/RangeCustom.vue'
 import RangeStats from '../components/RangeStats.vue'
 import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
 import RangeTabs from '../components/RangeTabs.vue'
+import ViewModeSwitch from '../components/ViewModeSwitch.vue'
 import { groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
 import { t, unitLabel } from '../i18n'
@@ -40,6 +47,7 @@ const PAGE_SIZE = 20
 const DRIVE_PAGE_CACHE_TTL = 2 * 60 * 1000
 const DRIVE_PAGE_STALE_TTL = 15 * 60 * 1000
 type FilterMode = RangeValue
+type DriveViewMode = 'list' | 'map'
 const savedRange = readRangePreference('drives')
 const LocationMap = defineAsyncComponent(
   () => import('../components/LocationMap.vue'),
@@ -59,11 +67,14 @@ const filterMode = ref<FilterMode>(savedRange.mode)
 const customStart = ref(savedRange.start)
 const customEnd = ref(savedRange.end)
 const rangeTracks = ref<TrackRange | null>(null)
-const tracksLoading = ref(true)
+const viewMode = ref<DriveViewMode>('list')
+const modeBar = ref<HTMLElement | null>(null)
+const tracksLoading = ref(false)
 const tracksError = ref('')
 let vehicleID: number | null = null
 let requestVersion = 0
 let tracksVersion = 0
+let loadedTracksKey = ''
 
 const filterRange = computed(() => {
   const today = new Date()
@@ -187,7 +198,14 @@ async function loadFirstPage(initial = false) {
       return
     }
     vehicleID = vehicle.id
-    void loadTracks()
+    if (viewMode.value === 'map') {
+      void loadTracks()
+    } else {
+      rangeTracks.value = null
+      tracksError.value = ''
+      tracksLoading.value = false
+      loadedTracksKey = ''
+    }
     const range = filterRange.value
     const key = cacheKey(vehicleID, range.start, range.end)
     const cached = readCacheStale<DrivePage>(key, DRIVE_PAGE_STALE_TTL)
@@ -267,12 +285,16 @@ async function loadMore() {
 async function loadTracks() {
   if (!vehicleID) {
     rangeTracks.value = null
+    loadedTracksKey = ''
     tracksError.value = ''
     tracksLoading.value = false
     return
   }
   const version = ++tracksVersion
   const range = trackRange.value
+  const key = `${range.start}:${range.end}`
+  rangeTracks.value = null
+  loadedTracksKey = ''
   tracksLoading.value = true
   tracksError.value = ''
   try {
@@ -281,6 +303,7 @@ async function loadTracks() {
       return
     }
     rangeTracks.value = result
+    loadedTracksKey = key
   } catch (loadError) {
     if (version === tracksVersion) {
       tracksError.value =
@@ -290,6 +313,47 @@ async function loadTracks() {
     if (version === tracksVersion) {
       tracksLoading.value = false
     }
+  }
+}
+
+async function setViewMode(mode: DriveViewMode) {
+  if (viewMode.value === mode) {
+    return
+  }
+  const previousTop = modeBar.value?.getBoundingClientRect().top
+  viewMode.value = mode
+  if (mode === 'map' && !tracksLoading.value) {
+    const range = trackRange.value
+    if (
+      !rangeTracks.value ||
+      loadedTracksKey !== `${range.start}:${range.end}`
+    ) {
+      void loadTracks()
+    }
+  }
+  await nextTick()
+
+  const bar = modeBar.value
+  if (bar && previousTop != null) {
+    const delta = bar.getBoundingClientRect().top - previousTop
+    if (Math.abs(delta) > 1) {
+      window.scrollBy(0, delta)
+    }
+  }
+
+  const content = document.querySelector(
+    '.drive-map-card, .drive-list, .state-card',
+  )
+  if (!content) {
+    return
+  }
+  const rect = content.getBoundingClientRect()
+  const offset = 64
+  if (rect.top < offset || rect.top > window.innerHeight * 0.55) {
+    window.scrollTo({
+      top: Math.max(0, window.scrollY + rect.top - offset),
+      behavior: 'smooth',
+    })
   }
 }
 
@@ -359,63 +423,90 @@ onMounted(() => {
       :class="{ refreshing, 'async-reveal': !refreshing }"
     />
 
-    <p v-if="mergedTripCount > 0" class="drive-merge-hint">
-      {{ t('drives.mergedHint', { count: mergedTripCount }) }}
-    </p>
+    <div
+      v-if="!error || drives.length"
+      ref="modeBar"
+      class="view-mode-bar"
+    >
+      <ViewModeSwitch
+        :model-value="viewMode"
+        :ariaLabel="t('drives.displayAria')"
+        :list-label="t('drives.list')"
+        :map-label="t('drives.map')"
+        @update:model-value="setViewMode"
+      />
+    </div>
 
-    <article class="card day-track-card">
+    <article
+      v-if="viewMode === 'map' && (!error || drives.length)"
+      class="card drive-map-card async-reveal"
+    >
       <div class="section-head">
         <h2>{{ t('drives.filterTracks') }}</h2>
         <span>
           {{ rangeLabel }}
           <template v-if="trackPaths.length">
-            · {{ trackPaths.length }} {{ unitLabel('unit.segments', trackPaths.length) }}
+            · {{ trackPaths.length }}
+            {{ unitLabel('unit.segments', trackPaths.length) }}
           </template>
         </span>
       </div>
       <p v-if="rangeTracks?.truncated" class="drive-merge-hint">
         {{ t('drives.tooManyTracks') }}
       </p>
-      <div v-if="tracksLoading" class="day-track-state">
+      <div v-if="tracksLoading" class="drive-map-state">
         <span class="spinner small"></span>
         <span>{{ t('drives.readingTracks') }}</span>
       </div>
-      <p v-else-if="tracksError" class="day-track-state error">
-        {{ tracksError }}
-      </p>
-      <p v-else-if="!trackStart" class="day-track-state">
+      <div v-else-if="tracksError" class="drive-map-state error">
+        <span>{{ tracksError }}</span>
+        <button class="button" type="button" @click="loadTracks">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+      <p v-else-if="!trackStart" class="drive-map-empty">
         {{ t('drives.noTracks') }}
       </p>
-      <Suspense v-else>
-        <LocationMap
-          :lat="trackStart.lat"
-          :lng="trackStart.lng"
-          :tracks="trackPaths"
-          height="220px"
-          track-color="#d81f2a"
-        />
-        <template #fallback>
-          <div class="skeleton day-track-map-skeleton"></div>
-        </template>
-      </Suspense>
+      <div v-else class="drive-map-body">
+        <Suspense>
+          <LocationMap
+            :lat="trackStart.lat"
+            :lng="trackStart.lng"
+            :tracks="trackPaths"
+            height="100%"
+            track-color="#d81f2a"
+          />
+          <template #fallback>
+            <div class="skeleton drive-map-skeleton"></div>
+          </template>
+        </Suspense>
+      </div>
     </article>
 
-    <ListSkeleton v-if="initialLoading" kind="drive" :count="3" />
+    <template v-else-if="viewMode === 'list'">
+      <p v-if="mergedTripCount > 0" class="drive-merge-hint">
+        {{ t('drives.mergedHint', { count: mergedTripCount }) }}
+      </p>
 
-    <div v-else-if="error && drives.length === 0" class="state-card error-state">
-      <p>{{ error }}</p>
-      <button class="button" type="button" @click="loadFirstPage(true)">
-        {{ t('common.retry') }}
-      </button>
-    </div>
+      <ListSkeleton v-if="initialLoading" kind="drive" :count="3" />
 
-    <div v-else class="drive-list">
-      <article
-        v-for="group in displayGroups"
-        :key="group.key"
-        class="drive-card card"
-        :class="{ merged: group.merged }"
+      <div
+        v-else-if="error && drives.length === 0"
+        class="state-card error-state"
       >
+        <p>{{ error }}</p>
+        <button class="button" type="button" @click="loadFirstPage(true)">
+          {{ t('common.retry') }}
+        </button>
+      </div>
+
+      <div v-else class="drive-list">
+        <article
+          v-for="group in displayGroups"
+          :key="group.key"
+          class="drive-card card"
+          :class="{ merged: group.merged }"
+        >
         <RouterLink
           class="drive-card-hit"
           :to="`/drives/${group.start.id}`"
@@ -478,21 +569,29 @@ onMounted(() => {
             </RouterLink>
           </div>
         </div>
-      </article>
+        </article>
 
-      <p v-if="displayGroups.length === 0" class="state-card">
-        {{ t('drives.noRecords', { range: rangeLabel }) }}
-      </p>
-      <button
-        v-if="hasMore"
-        class="button load-more"
-        type="button"
-        :disabled="loadingMore"
-        @click="loadMore"
-      >
-        {{ loadingMore ? t('common.loading') : t('common.loadMore') }}
+        <p v-if="displayGroups.length === 0" class="state-card">
+          {{ t('drives.noRecords', { range: rangeLabel }) }}
+        </p>
+        <button
+          v-if="hasMore"
+          class="button load-more"
+          type="button"
+          :disabled="loadingMore"
+          @click="loadMore"
+        >
+          {{ loadingMore ? t('common.loading') : t('common.loadMore') }}
+        </button>
+        <p v-if="error" class="inline-error">{{ error }}</p>
+      </div>
+    </template>
+
+    <div v-else class="state-card error-state">
+      <p>{{ error }}</p>
+      <button class="button" type="button" @click="loadFirstPage(true)">
+        {{ t('common.retry') }}
       </button>
-      <p v-if="error" class="inline-error">{{ error }}</p>
     </div>
   </section>
 </template>

@@ -399,15 +399,23 @@ onMounted(() => {
         v-if="activeTotals"
         class="card state-overview async-reveal"
       >
-        <div class="section-head">
-          <h2>{{ t('stats.vehicleStatus') }}</h2>
-          <span>
-            {{
-              viewMode === 'year'
-                ? t('stats.yearlyTotal')
-                : t('stats.monthTotal')
-            }}
-          </span>
+        <div class="section-head state-overview-head">
+          <div class="state-overview-title">
+            <h2>{{ t('stats.vehicleStatus') }}</h2>
+            <span>
+              {{
+                viewMode === 'year'
+                  ? t('stats.yearlyTotal')
+                  : t('stats.monthTotal')
+              }}
+            </span>
+          </div>
+          <div class="state-overview-distance">
+            <span>{{ t('stats.driving') }}</span>
+            <strong>
+              {{ formatKm(activeTotals.distance_km, viewMode === 'year' ? 0 : 1) }}
+            </strong>
+          </div>
         </div>
         <div class="state-kpi-grid">
           <div class="state-kpi drive">
@@ -460,12 +468,6 @@ onMounted(() => {
           <i class="park" :style="{ width: rangeShare(activeTotals, 'park') }"></i>
         </div>
         <div class="state-overview-foot">
-          <span>
-            {{ t('stats.driving') }}
-            <strong>
-              {{ formatKm(activeTotals.distance_km, viewMode === 'year' ? 0 : 1) }}
-            </strong>
-          </span>
           <span>
             {{ t('stats.averageTrip') }}
             <strong>{{ formatKm(activeAverageTripDistance, 1) }}</strong>
@@ -587,6 +589,17 @@ onMounted(() => {
 
           <div v-else key="month" class="stats-mode-panel month-panel">
             <article class="card calendar-card">
+          <div class="section-head stats-panel-head calendar-panel-head">
+            <div>
+              <p class="eyebrow">{{ t('stats.monthlyEyebrow') }}</p>
+              <h2>{{ t('stats.monthlyCalendar') }}</h2>
+            </div>
+            <span>
+              {{
+                selectedDate ? t('stats.barsHint') : t('stats.clickDateHint')
+              }}
+            </span>
+          </div>
           <MonthCalendar
             :year="displayYear"
             :month="displayMonth"
@@ -684,11 +697,6 @@ onMounted(() => {
               <i class="drive"></i>{{ t('stats.driveShort') }}
               <i class="charge"></i>{{ t('stats.chargeShort') }}
               <i class="park"></i>{{ t('stats.parkShort') }}
-            </span>
-            <span class="legend-note">
-              {{
-                selectedDate ? t('stats.barsHint') : t('stats.clickDateHint')
-              }}
             </span>
           </div>
             </article>

@@ -12,8 +12,8 @@ import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { locale, setLocale, t } from './i18n'
 import type { Locale, MessageKey } from './i18n'
 import { useTopbarRefresh } from './refresh'
-import { setTheme, theme } from './theme'
-import type { Theme } from './theme'
+import { setTheme, themePreference } from './theme'
+import type { ThemePreference } from './theme'
 
 const route = useRoute()
 const { refreshBusy, refreshPage } = useTopbarRefresh()
@@ -45,7 +45,7 @@ function closeSettings() {
   settingsOpen.value = false
 }
 
-function chooseTheme(value: Theme) {
+function chooseTheme(value: ThemePreference) {
   setTheme(value)
 }
 
@@ -219,11 +219,27 @@ onUnmounted(() => {
                 <span>{{ t('settings.appearance') }}</span>
                 <strong>{{ t('settings.theme') }}</strong>
               </div>
-              <div class="settings-options" role="group" :aria-label="t('settings.theme')">
+              <div
+                class="settings-options theme-options"
+                role="group"
+                :aria-label="t('settings.theme')"
+              >
                 <button
                   type="button"
-                  :class="{ active: theme === 'light' }"
-                  :aria-pressed="theme === 'light'"
+                  :class="{ active: themePreference === 'system' }"
+                  :aria-pressed="themePreference === 'system'"
+                  @click="chooseTheme('system')"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="13" rx="2" />
+                    <path d="M8 21h8m-4-4v4M8 9h8" />
+                  </svg>
+                  {{ t('settings.themeSystem') }}
+                </button>
+                <button
+                  type="button"
+                  :class="{ active: themePreference === 'light' }"
+                  :aria-pressed="themePreference === 'light'"
                   @click="chooseTheme('light')"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -236,8 +252,8 @@ onUnmounted(() => {
                 </button>
                 <button
                   type="button"
-                  :class="{ active: theme === 'dark' }"
-                  :aria-pressed="theme === 'dark'"
+                  :class="{ active: themePreference === 'dark' }"
+                  :aria-pressed="themePreference === 'dark'"
                   @click="chooseTheme('dark')"
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true">

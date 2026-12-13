@@ -70,6 +70,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/vehicles", s.handleVehicles)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/status", s.handleVehicleStatus)
+	s.mux.HandleFunc("GET /api/vehicles/{id}/activity", s.handleVehicleActivity)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/battery-range", s.handleVehicleBatteryRange)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/drives", s.handleVehicleDrives)
 	s.mux.HandleFunc("GET /api/vehicles/{id}/stats", s.handleVehicleStats)
@@ -105,6 +106,8 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(clean, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else if strings.HasPrefix(clean, "/vehicle-") {
+			w.Header().Set("Cache-Control", "public, max-age=604800")
 		} else {
 			w.Header().Set("Cache-Control", "no-cache")
 		}

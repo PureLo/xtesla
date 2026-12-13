@@ -50,7 +50,7 @@ const rangeLabel = computed(() => {
   if (!summary?.first_drive_at || !summary.last_drive_at) {
     return t('range.noFullRange')
   }
-  return `${formatMonth(summary.first_drive_at)} – ${formatMonth(summary.last_drive_at)}`
+  return `${formatMonth(summary.first_drive_at)}–${formatMonth(summary.last_drive_at)}`
 })
 
 function formatMonth(value: string): string {
@@ -58,125 +58,101 @@ function formatMonth(value: string): string {
   if (Number.isNaN(date.getTime())) {
     return '--'
   }
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}`
+  return `${String(date.getFullYear()).slice(2)}.${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 </script>
 
 <template>
   <section class="stats-footprints">
-    <div class="section-head stats-footprints-head">
-      <div class="stats-footprints-head-main">
-        <h2>{{ t('footprints.title') }}</h2>
-      </div>
-      <RouterLink to="/footprints" class="stats-footprints-link">
-        {{ t('footprints.viewAll') }}
-      </RouterLink>
-    </div>
-
-    <template v-if="(loading ?? false) && !footprints">
-      <div class="footprint-summary footprint-summary-skeleton" aria-hidden="true">
-        <article
-          v-for="index in 4"
-          :key="index"
-          class="footprint-kpi card"
-        >
-          <span class="skeleton skeleton-line footprint-skeleton-label"></span>
-          <span class="skeleton skeleton-line footprint-skeleton-value"></span>
-          <span class="skeleton skeleton-line footprint-skeleton-foot"></span>
-        </article>
+    <article class="card stats-footprints-card">
+      <div class="section-head stats-footprints-head">
+        <div class="stats-footprints-head-main">
+          <h2>{{ t('footprints.title') }}</h2>
+        </div>
+        <RouterLink to="/footprints" class="stats-footprints-link">
+          {{ t('footprints.viewAll') }}
+          <span aria-hidden="true">›</span>
+        </RouterLink>
       </div>
 
-      <article class="card footprint-map-card stats-footprints-map-card">
-        <div class="section-head">
-          <h2>{{ t('footprints.visitedCities') }}</h2>
-          <span class="skeleton skeleton-line stats-footprints-meta-skeleton"></span>
+      <template v-if="(loading ?? false) && !footprints">
+        <div class="stats-footprints-metrics" aria-hidden="true">
+          <div
+            v-for="index in 4"
+            :key="index"
+            class="footprint-metric"
+          >
+            <span class="skeleton skeleton-line stats-footprints-skeleton-label"></span>
+            <span class="skeleton skeleton-line stats-footprints-skeleton-value"></span>
+            <span class="skeleton skeleton-line stats-footprints-skeleton-foot"></span>
+          </div>
         </div>
-        <span class="skeleton stats-footprints-map-skeleton"></span>
-      </article>
-    </template>
-
-    <template v-else-if="footprints">
-      <div class="footprint-summary async-reveal">
-        <article class="footprint-kpi card">
-          <span>{{ t('footprints.totalDistance') }}</span>
-          <i class="footprint-kpi-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 19c4 0 4-14 8-14 2.5 0 4 2 4 4" />
-              <circle cx="5" cy="19" r="1.5" />
-              <circle cx="17" cy="9" r="1.5" />
-            </svg>
-          </i>
-          <strong class="footprint-kpi-distance">
-            <span>{{ formatNumber(footprints.summary.distance_km, 0) }}</span>
-            <small>km</small>
-          </strong>
-          <small>{{ rangeLabel }}</small>
-        </article>
-        <article class="footprint-kpi card">
-          <span>{{ t('footprints.tripHistory') }}</span>
-          <i class="footprint-kpi-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M5 17h14M6 17l1.2-5.2A2 2 0 0 1 9.1 10h5.8a2 2 0 0 1 1.9 1.8L18 17" />
-              <path d="M7 17v2m10-2v2M4 9h16" />
-            </svg>
-          </i>
-          <strong>{{ footprints.summary.total_drives }}</strong>
-          <small>
-            {{
-              t('footprints.avgPerTrip', {
-                distance: formatKm(averageTripKm, 0),
-              })
-            }}
-          </small>
-        </article>
-        <article class="footprint-kpi card">
-          <span>{{ t('footprints.provinces') }}</span>
-          <i class="footprint-kpi-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m4 6 5-2 6 2 5-2v14l-5 2-6-2-5 2V6Z" />
-              <path d="M9 4v14m6-12v14" />
-            </svg>
-          </i>
-          <strong>{{ footprints.summary.province_count }}</strong>
-          <small>{{ t('footprints.basedOnTrips') }}</small>
-        </article>
-        <article class="footprint-kpi card">
-          <span>{{ t('footprints.cities') }}</span>
-          <i class="footprint-kpi-icon">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 20V9h6v11m0-7h6v7m0-4h4v4" />
-              <path d="M7 12h.01M7 15h.01M13 15h.01" />
-            </svg>
-          </i>
-          <strong>{{ footprints.summary.city_count }}</strong>
-          <small>{{ t('footprints.unique') }}</small>
-        </article>
-      </div>
-
-      <article class="card footprint-map-card stats-footprints-map-card async-reveal">
-        <div class="section-head">
-          <h2>{{ t('footprints.visitedCities') }}</h2>
-          <span>{{ t('footprints.cityCount', { count: places.length }) }}</span>
+        <div class="stats-footprints-map-block" aria-hidden="true">
+          <span class="skeleton skeleton-line stats-footprints-skeleton-map-title"></span>
+          <span class="skeleton stats-footprints-map-skeleton"></span>
         </div>
-        <div v-if="hasMap && mapCenter" class="footprint-map-body stats-footprints-map">
-          <Suspense>
-            <LocationMap
-              :lat="mapCenter.lat"
-              :lng="mapCenter.lng"
-              :places="places"
-              :place-padding="24"
-              height="100%"
-            />
-            <template #fallback>
-              <span class="skeleton stats-footprints-map-skeleton"></span>
-            </template>
-          </Suspense>
-        </div>
-        <p v-else class="empty-text">{{ t('footprints.noCities') }}</p>
-      </article>
-    </template>
+      </template>
 
-    <p v-else class="stats-footprints-empty">{{ t('footprints.noData') }}</p>
+      <template v-else-if="footprints">
+        <div class="stats-footprints-metrics async-reveal">
+          <div class="footprint-metric">
+            <span>{{ t('footprints.totalDistance') }}</span>
+            <strong>
+              {{ formatNumber(footprints.summary.distance_km, 0) }}
+              <small>km</small>
+            </strong>
+            <small>{{ rangeLabel }}</small>
+          </div>
+          <div class="footprint-metric">
+            <span>{{ t('footprints.tripHistory') }}</span>
+            <strong>{{ footprints.summary.total_drives }}</strong>
+            <small>
+              {{
+                t('footprints.avgPerTrip', {
+                  distance: formatKm(averageTripKm, 0),
+                })
+              }}
+            </small>
+          </div>
+          <div class="footprint-metric">
+            <span>{{ t('footprints.provinces') }}</span>
+            <strong>{{ footprints.summary.province_count }}</strong>
+            <small>{{ t('footprints.basedOnTrips') }}</small>
+          </div>
+          <div class="footprint-metric">
+            <span>{{ t('footprints.cities') }}</span>
+            <strong>{{ footprints.summary.city_count }}</strong>
+            <small>{{ t('footprints.unique') }}</small>
+          </div>
+        </div>
+
+        <div class="stats-footprints-map-block async-reveal">
+          <div class="stats-footprints-map-meta">
+            <span>{{ t('footprints.visitedCities') }}</span>
+            <small>
+              {{ t('footprints.cityCount', { count: places.length }) }}
+            </small>
+          </div>
+          <div v-if="hasMap && mapCenter" class="stats-footprints-map">
+            <Suspense>
+              <LocationMap
+                :lat="mapCenter.lat"
+                :lng="mapCenter.lng"
+                :places="places"
+                :place-padding="24"
+                height="100%"
+              />
+              <template #fallback>
+                <span class="skeleton stats-footprints-map-skeleton"></span>
+              </template>
+            </Suspense>
+          </div>
+          <p v-else class="stats-footprints-empty">{{ t('footprints.noCities') }}</p>
+        </div>
+      </template>
+
+      <p v-else class="stats-footprints-empty">{{ t('footprints.noData') }}</p>
+    </article>
   </section>
 </template>
 
@@ -185,15 +161,23 @@ function formatMonth(value: string): string {
   --footprint-accent: #4f7d5f;
   --footprint-accent-rgb: 79, 125, 95;
   --footprint-soft: #eef5f0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: block;
+}
+
+.stats-footprints-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  overflow: hidden;
+  padding: 11px 12px 12px;
 }
 
 .stats-footprints-head {
-  align-items: baseline;
+  grid-column: 1 / -1;
+  align-items: center;
   gap: 8px;
   flex: none;
+  margin-bottom: 0;
 }
 
 .stats-footprints-head-main {
@@ -209,60 +193,234 @@ function formatMonth(value: string): string {
 }
 
 .stats-footprints-link {
+  position: relative;
+  display: inline-flex;
   flex: none;
+  align-items: center;
+  gap: 2px;
   color: var(--footprint-accent);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.stats-footprints-link::after {
+  position: absolute;
+  inset: -8px -5px;
+  content: "";
+}
+
+.stats-footprints-link span {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.stats-footprints-metrics {
+  display: grid;
+  min-width: 0;
+  grid-column: 2;
+  grid-row: 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.footprint-metric {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 7px;
+}
+
+.footprint-metric:nth-child(odd) {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.footprint-metric:nth-child(even) {
+  padding-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.footprint-metric:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+.footprint-metric > span,
+.footprint-metric > small,
+.footprint-metric strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.footprint-metric > span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.footprint-metric strong {
+  color: var(--text);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.footprint-metric:first-child strong {
+  color: var(--footprint-accent);
+  font-size: 16px;
+}
+
+.footprint-metric strong small {
+  margin-left: 1px;
+  color: var(--muted);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.footprint-metric > small {
+  color: var(--muted-2);
+  font-size: 7.5px;
+  font-weight: 500;
+}
+
+.stats-footprints-map-block {
+  display: flex;
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
+  flex-direction: column;
+}
+
+.stats-footprints-map-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.stats-footprints-map-meta span {
+  color: var(--text);
   font-size: 10px;
   font-weight: 700;
 }
 
-.stats-footprints-meta-skeleton {
-  width: 50px;
-  height: 8px;
-}
-
-.stats-footprints-map-card {
-  display: block;
-  flex: none;
-  padding: 10px;
-}
-
-.stats-footprints-map-card .section-head {
-  flex: none;
-  margin-bottom: 7px;
-}
-
-.stats-footprints-map-card .section-head h2 {
-  font-size: 14px;
-}
-
-.stats-footprints-map-card .section-head > span {
-  font-size: 9px;
+.stats-footprints-map-meta small {
+  color: var(--muted-2);
+  font-size: 8px;
 }
 
 .stats-footprints-map {
-  height: 170px;
-  flex: none;
+  height: 132px;
+  overflow: hidden;
+  border-radius: 12px;
 }
 
 .stats-footprints-map-skeleton {
+  display: block;
   width: 100%;
-  height: 170px;
-  border-radius: 14px;
+  height: 132px;
+  border-radius: 12px;
 }
 
 .stats-footprints-empty {
+  display: flex;
+  min-height: 132px;
+  align-items: center;
+  justify-content: center;
   margin: 0;
+  border-radius: 12px;
   color: var(--muted);
+  background: var(--stats-soft);
   font-size: 11px;
 }
 
+.stats-footprints-skeleton-label {
+  width: 56%;
+  height: 7px;
+}
+
+.stats-footprints-skeleton-value {
+  width: 72%;
+  height: 14px;
+}
+
+.stats-footprints-skeleton-foot {
+  width: 84%;
+  height: 6px;
+}
+
+.stats-footprints-skeleton-map-title {
+  width: 66px;
+  height: 8px;
+  margin-bottom: 5px;
+}
+
+@media (max-width: 359px) {
+  .stats-footprints-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats-footprints-map-block {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .stats-footprints-map,
+  .stats-footprints-map-skeleton {
+    height: 122px;
+  }
+
+  .stats-footprints-metrics {
+    grid-column: 1;
+    grid-row: 3;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+  }
+
+  .footprint-metric {
+    padding: 0 6px;
+  }
+
+  .footprint-metric:nth-child(odd) {
+    padding-left: 6px;
+    border-left: 1px solid var(--line);
+  }
+
+  .footprint-metric:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .footprint-metric:nth-child(even) {
+    padding-right: 6px;
+  }
+
+  .footprint-metric:last-child {
+    padding-right: 0;
+  }
+
+  .footprint-metric:nth-child(n + 3) {
+    border-top: 0;
+  }
+}
+
 @media (min-width: 640px) {
+  .stats-footprints-card {
+    padding: 16px;
+  }
+
   .stats-footprints-map {
-    height: 210px;
+    height: 190px;
   }
 
   .stats-footprints-map-skeleton {
-    height: 210px;
+    height: 190px;
   }
 }
 </style>

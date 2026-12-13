@@ -501,6 +501,7 @@ The backend proxies requests through `/api/geocode/reverse`, so this key is not 
 GET  /api/health
 GET  /api/vehicles
 GET  /api/vehicles/{id}/status
+GET  /api/vehicles/{id}/activity?hours=24
 GET  /api/vehicles/{id}/battery-range?start=2026-12-04&end=2026-12-10&limit=240
 GET  /api/vehicles/{id}/drives?limit=20&offset=0
 GET  /api/vehicles/{id}/stats?months=6
@@ -525,6 +526,7 @@ None of the endpoints require login.
 - TeslaMate does not continuously report data while the vehicle is asleep. The UI shows the last update time and marks the data as stale when appropriate.
 - The current database schema does not contain door, window, lock, charge-cable connection, or service-mode state. Those fields require a future Tesla Fleet API or Telemetry integration.
 - Current parked/driving/charging state comes from open `drives` and `charging_processes` rows. Connectivity comes from `states`; climate and sentry state are overlaid from TeslaMate's retained MQTT topics, while battery-heater, defroster, and fan flags come from the latest `positions` row. Stale climate/fan flags are not shown while the car is offline, and fan is only shown when climate is on. The UI labels a non-charging car as "not charging", not "unplugged", because cable connection is not available.
+- The vehicle-page rolling 24-hour activity bar merges `drives` and `charging_processes` intervals in chronological order. Overlaps are counted once, and time not covered by a drive or charging session is classified as parked. The API accepts `hours=1..72` and defaults to 24 hours.
 - TeslaMate addresses come from its reverse-geocoding results and are stored in the `addresses` table.
 - xtesla never modifies or deletes TeslaMate's short or brief drives. It only collapses them in the drive list and daily drive view; calendar and aggregate statistics still use the original `drives` rows.
 - Short-drive merge rule: adjacent drives are collapsed when the gap is at most 10 minutes and either segment is shorter than 0.5 km or 3 minutes. Each original drive remains accessible from the merged card.
@@ -536,6 +538,7 @@ None of the endpoints require login.
 - With `VITE_AMAP_KEY` and `VITE_AMAP_SECURITY_CODE`, the app uses the AMap Web JS API and converts map coordinates from WGS84 to GCJ-02. If AMap is not configured or fails to load, the map falls back to OpenStreetMap.
 - The OSM tile URL can be replaced with `VITE_MAP_TILE_URL`.
 - A single drive returns at most about 400 simplified track points to avoid loading tens of thousands of positions on a phone.
+- The drives and charging pages both use a List / Map switch below the summary cards and default to List mode. The drives page loads filtered tracks only in Map mode, and changing the filter discards the previous track summary.
 - The range-track endpoint uses at most the latest 80 drives and about 64 simplified points per drive. If the limit is exceeded, the response includes a `truncated` flag.
 - City-footprint results are cached in the backend for 5 minutes. A request with `refresh=1` recalculates them.
 - City footprints are also cached in browser storage for 24 hours. Cached data is shown first and refreshed in the background. The title-bar refresh clears the local footprint cache.

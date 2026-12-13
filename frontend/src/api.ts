@@ -11,6 +11,7 @@ import type {
   SentryPage,
   Stats,
   TrackRange,
+  VehicleActivity,
   Vehicle,
   VehicleStatus,
 } from './types'
@@ -57,6 +58,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   vehicles: () => request<Vehicle[]>('/api/vehicles'),
   status: (vehicleID: number) => request<VehicleStatus>(`/api/vehicles/${vehicleID}/status`),
+  activity: (vehicleID: number, hours = 24) =>
+    request<VehicleActivity>(
+      `/api/vehicles/${vehicleID}/activity?hours=${hours}`,
+    ),
   batteryRange: (
     vehicleID: number,
     start: string,

@@ -522,7 +522,7 @@ h2 {
 }
 
 .overview-view .hero-status-pill {
-  padding: 3px 7px;
+  padding: 3px 5px;
   font-size: 8px;
 }
 
@@ -544,14 +544,16 @@ h2 {
 }
 
 .overview-view {
+  --hero-gap: 8px;
   gap: 10px;
 }
 
 .overview-view .hero-card {
-  padding: 14px;
+  padding: 13px 13px 8px;
 }
 
 .overview-view .hero-head {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: flex-start;
@@ -564,12 +566,64 @@ h2 {
   min-width: 0;
 }
 
-.overview-view .hero-status {
+.overview-view .hero-head-side {
+  display: flex;
   grid-column: 2;
   grid-row: 1;
-  justify-self: end;
-  justify-content: flex-end;
+  min-width: 0;
+  width: max-content;
   max-width: 180px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.overview-view .hero-status {
+  justify-content: flex-end;
+  width: 100%;
+  max-width: 180px;
+  gap: 3px;
+}
+
+.overview-view .hero-quick-stats {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  width: auto;
+  height: 12px;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.overview-view .hero-quick-stats > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.overview-view .hero-quick-stats small {
+  color: rgba(255, 255, 255, 0.54);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.overview-view .hero-quick-stats strong {
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.overview-view .hero-quick-divider {
+  width: 1px;
+  height: 9px;
+  align-self: center;
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .overview-view .hero-head .eyebrow {
@@ -577,8 +631,11 @@ h2 {
 }
 
 .overview-view .hero-head h2 {
+  overflow: hidden;
   margin-bottom: 3px;
   font-size: 21px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .overview-view .vehicle-meta {
@@ -595,17 +652,18 @@ h2 {
 
 .overview-view .hero-main {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 1.16fr) minmax(0, 0.84fr);
   align-items: center;
-  gap: 10px;
-  padding: 8px 0 7px;
+  gap: var(--hero-gap);
+  margin-top: 10px;
+  padding: 0;
 }
 
 .overview-view .hero-energy {
   display: flex;
   min-width: 0;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
 }
 
 .overview-view .battery-orb {
@@ -640,117 +698,508 @@ h2 {
   white-space: nowrap;
 }
 
+.overview-view .range-block {
+  min-width: 0;
+}
+
+.overview-view .range-full {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .overview-view .hero-foot {
-  padding-top: 7px;
-  font-size: 9px;
+  align-items: baseline;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  min-height: 14px;
+  padding-top: 0;
+  font-size: 9.5px;
 }
 
-.overview-view .hero-data-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.overview-view .hero-side {
-  display: grid;
+.overview-view .hero-foot-meta {
+  display: inline-flex;
   min-width: 0;
+  align-items: baseline;
   gap: 4px;
-}
-
-.overview-view .hero-data-grid > div {
-  display: flex;
-  min-width: 0;
-  min-height: 32px;
-  flex-direction: column;
-  justify-content: center;
-  padding: 4px 6px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.055);
-}
-
-.overview-view .hero-data-grid span,
-.overview-view .hero-data-grid strong {
-  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.overview-view .hero-data-grid span {
-  color: rgba(255, 255, 255, 0.48);
-  font-size: 8px;
+.overview-view .hero-foot-meta > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.overview-view .hero-data-grid strong {
-  margin-top: 2px;
-  color: #fff;
-  font-size: 11px;
-  letter-spacing: -0.01em;
-}
-
-.overview-view .hero-data-grid strong small {
-  margin-left: 1px;
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 8px;
-  font-weight: 500;
-}
-
-.overview-view .hero-tire-card {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-  padding: 4px 6px 5px;
-  border: 1px solid rgba(255, 255, 255, 0.075);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.045);
-}
-
-.overview-view .hero-tire-title {
-  display: flex;
+.overview-view .hero-foot-odometer {
+  display: inline-flex;
+  flex: none;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.overview-view .hero-tire-title span {
-  font-size: 8px;
-}
-
-.overview-view .hero-tire-values {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 6px;
-}
-
-.overview-view .hero-tire-values > div {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px;
-  padding: 1px 0;
-}
-
-.overview-view .hero-tire-values span {
-  color: rgba(255, 255, 255, 0.42);
-  font-size: 8px;
-}
-
-.overview-view .hero-tire-values strong {
+  gap: 3px;
   color: rgba(255, 255, 255, 0.9);
-  font-size: 10px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.overview-view .hero-tire-values strong small {
-  margin-left: 1px;
-  color: rgba(255, 255, 255, 0.4);
-  font-size: 6px;
+.overview-view .hero-foot-odometer small {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.overview-view .hero-foot-odometer strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.overview-view .hero-foot-odometer em {
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 7.5px;
+  font-style: normal;
   font-weight: 500;
+}
+
+.overview-view .hero-tire-summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.9);
+  white-space: nowrap;
+}
+
+.overview-view .hero-tire-title {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  line-height: 1;
+}
+
+.overview-view .hero-tire-title small {
+  color: rgba(255, 255, 255, 0.64);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.overview-view .hero-tire-title em {
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 7.5px;
+  font-style: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.overview-view .hero-tire-grid {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 9px;
+}
+
+.overview-view .hero-tire-cell {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.overview-view .hero-tire-cell:nth-child(even) {
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.overview-view .hero-tire-cell small {
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.overview-view .hero-tire-cell strong {
+  color: rgba(255, 255, 255, 0.96);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  text-align: right;
+}
+
+.overview-view .hero-tire-cell.is-warning strong {
+  color: #f0c674;
+}
+
+.overview-view .hero-tire-cell.is-missing strong {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.overview-view .hero-vehicle-visual {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  padding: 2px 0 0;
+}
+
+.overview-view .hero-car-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+}
+
+.overview-view .hero-car-stage::before {
+  position: absolute;
+  z-index: -1;
+  inset: -16px -14px 2px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 54% 44%,
+    rgba(186, 210, 238, 0.14),
+    transparent 68%
+  );
+  content: "";
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+.overview-view .hero-car-photo {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  user-select: none;
+  pointer-events: none;
+}
+
+@media (max-width: 359px) {
+  .overview-view {
+    --hero-gap: 6px;
+  }
+
+  .overview-view .hero-energy {
+    gap: 6px;
+  }
+
+  .overview-view .battery-orb {
+    width: 68px;
+    height: 68px;
+  }
+
+  .overview-view .battery-orb-inner {
+    width: 54px;
+    height: 54px;
+  }
+
+  .overview-view .battery-orb strong {
+    font-size: 19px;
+  }
+
+  .overview-view .battery-orb span {
+    font-size: 8px;
+  }
+
+  .overview-view .range-label,
+  .overview-view .range-sub,
+  .overview-view .range-full {
+    font-size: 8.5px;
+  }
+
+  .overview-view .range-block strong {
+    font-size: 18px;
+  }
+
+  .overview-view .hero-tire-summary {
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .overview-view .hero-tire-grid {
+    gap: 4px 5px;
+  }
+
+  .overview-view .hero-tire-cell:nth-child(even) {
+    padding-left: 5px;
+  }
+
+  .overview-view .hero-tire-title small {
+    font-size: 8px;
+  }
+
+  .overview-view .hero-tire-title em {
+    font-size: 7px;
+  }
+
+  .overview-view .hero-tire-cell small {
+    font-size: 7.5px;
+  }
+
+  .overview-view .hero-tire-cell strong {
+    font-size: 11px;
+  }
+
+  .overview-view .hero-quick-stats {
+    gap: 3px;
+  }
+
+  .overview-view .hero-quick-stats small {
+    font-size: 7.5px;
+  }
+
+  .overview-view .hero-quick-stats strong {
+    font-size: 9.5px;
+  }
+
+}
+
+@media (max-width: 319px) {
+  .overview-view .hero-tire-summary {
+    gap: 3px;
+  }
+
+  .overview-view .hero-tire-grid {
+    gap: 2px 3px;
+  }
+
+  .overview-view .hero-tire-cell:nth-child(even) {
+    padding-left: 3px;
+  }
+
+  .overview-view .hero-tire-title small {
+    font-size: 7.5px;
+  }
+
+  .overview-view .hero-tire-title em {
+    font-size: 6.5px;
+  }
+
+  .overview-view .hero-tire-cell small {
+    font-size: 7px;
+  }
+
+  .overview-view .hero-tire-cell strong {
+    font-size: 10.5px;
+  }
+}
+
+@media (min-width: 560px) and (max-width: 639px) {
+  .overview-view .hero-main {
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 16px;
+    margin-top: 12px;
+  }
+
+  .overview-view .hero-energy {
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .overview-view .battery-orb {
+    width: 84px;
+    height: 84px;
+  }
+
+  .overview-view .battery-orb-inner {
+    width: 68px;
+    height: 68px;
+  }
+
+  .overview-view .battery-orb strong {
+    font-size: 24px;
+  }
+
+  .overview-view .battery-orb span {
+    font-size: 9.5px;
+  }
+
+  .overview-view .range-label,
+  .overview-view .range-sub,
+  .overview-view .range-full {
+    font-size: 9.5px;
+  }
+
+  .overview-view .range-block strong {
+    font-size: 24px;
+  }
+
+  .overview-view .hero-tire-summary {
+    margin-top: 12px;
+    padding-top: 7px;
+    gap: 8px;
+  }
+
+  .overview-view .hero-tire-grid {
+    gap: 4px 10px;
+  }
+
+  .overview-view .hero-tire-cell:nth-child(even) {
+    padding-left: 10px;
+  }
+
+  .overview-view .hero-tire-title small {
+    font-size: 9px;
+  }
+
+  .overview-view .hero-tire-title em {
+    font-size: 8px;
+  }
+
+  .overview-view .hero-tire-cell small {
+    font-size: 8.5px;
+  }
+
+  .overview-view .hero-tire-cell strong {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 640px) {
+  .overview-view .hero-card {
+    padding: 18px 20px 12px;
+  }
+
+  .overview-view .hero-head h2 {
+    font-size: 24px;
+  }
+
+  .overview-view .hero-head .eyebrow {
+    font-size: 10px;
+  }
+
+  .overview-view .vehicle-meta {
+    font-size: 11px;
+  }
+
+  .overview-view .status-chip {
+    font-size: 11px;
+  }
+
+  .overview-view .hero-main {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 20px;
+    margin-top: 12px;
+  }
+
+  .overview-view .hero-energy {
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .overview-view .battery-orb {
+    width: 92px;
+    height: 92px;
+  }
+
+  .overview-view .battery-orb-inner {
+    width: 74px;
+    height: 74px;
+  }
+
+  .overview-view .battery-orb strong {
+    font-size: 26px;
+  }
+
+  .overview-view .battery-orb span {
+    font-size: 10px;
+  }
+
+  .overview-view .range-label,
+  .overview-view .range-sub,
+  .overview-view .range-full {
+    font-size: 10.5px;
+  }
+
+  .overview-view .range-block strong {
+    font-size: 26px;
+  }
+
+  .overview-view .hero-quick-stats small {
+    font-size: 9.5px;
+  }
+
+  .overview-view .hero-quick-stats strong {
+    font-size: 12px;
+  }
+
+  .overview-view .hero-tire-summary {
+    gap: 10px;
+    margin-top: 14px;
+    padding-top: 8px;
+  }
+
+  .overview-view .hero-tire-title small {
+    font-size: 9.5px;
+  }
+
+  .overview-view .hero-tire-title em {
+    font-size: 8px;
+  }
+
+  .overview-view .hero-tire-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px 12px;
+  }
+
+  .overview-view .hero-tire-cell {
+    gap: 6px;
+  }
+
+  .overview-view .hero-tire-cell:nth-child(even) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .overview-view .hero-tire-cell:not(:first-child) {
+    padding-left: 12px;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .overview-view .hero-tire-cell small {
+    font-size: 9px;
+  }
+
+  .overview-view .hero-tire-cell strong {
+    font-size: 14px;
+  }
+
+  .overview-view .hero-foot {
+    margin-top: 14px;
+    font-size: 10.5px;
+  }
+
+  .overview-view .hero-foot-odometer small {
+    font-size: 9px;
+  }
+
+  .overview-view .hero-foot-odometer strong {
+    font-size: 13px;
+  }
+
+  .overview-view .hero-foot-odometer em {
+    font-size: 8px;
+  }
 }
 
 .overview-view .location-card,
@@ -1284,34 +1733,57 @@ h2 {
   font-weight: 700;
 }
 
-.day-track-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.charge-map-card,
+.drive-map-card {
+  padding: 16px;
 }
 
-.day-track-state {
+.charge-map-card .section-head,
+.drive-map-card .section-head {
+  margin-bottom: 10px;
+}
+
+.charge-map-body,
+.drive-map-body {
+  height: 220px;
+}
+
+.charge-map-skeleton,
+.drive-map-skeleton {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+}
+
+.charge-map-state,
+.drive-map-state {
   display: flex;
-  min-height: 220px;
+  min-height: 120px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin: 0;
-  border-radius: 12px;
-  color: var(--muted-2);
+  gap: 10px;
+  border-radius: 14px;
+  color: var(--muted);
   background: #f7f9fb;
-  font-size: 10px;
+  font-size: 11px;
 }
 
-.day-track-state.error {
+.charge-map-state.error,
+.drive-map-state.error {
   color: var(--accent-strong);
   background: var(--accent-soft);
 }
 
-.day-track-map-skeleton {
-  width: 100%;
-  height: 220px;
-  border-radius: 16px;
+.charge-map-empty,
+.drive-map-empty {
+  margin: 0;
+  padding: 60px 12px;
+  border-radius: 14px;
+  color: var(--muted);
+  background: #f7f9fb;
+  font-size: 11px;
+  text-align: center;
 }
 
 .drive-head {
@@ -1504,6 +1976,128 @@ h2 {
   font-size: 10px;
 }
 
+.overview-view .activity-card {
+  padding: 10px 12px;
+}
+
+.overview-view .activity-card .section-head {
+  margin-bottom: 8px;
+}
+
+.overview-view .activity-card .section-head > span {
+  font-size: 9px;
+}
+
+.activity-track {
+  display: flex;
+  height: 11px;
+  gap: 1px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--state-park-soft);
+}
+
+.activity-segment {
+  min-width: 2px;
+  height: 100%;
+  flex-basis: 0;
+}
+
+.activity-segment.is-drive {
+  background: var(--state-drive);
+}
+
+.activity-segment.is-charge {
+  background: var(--state-charge);
+}
+
+.activity-segment.is-park {
+  background: rgba(var(--state-park-rgb), 0.52);
+}
+
+.activity-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.activity-stat {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  padding: 5px 7px 6px;
+  border-radius: 10px;
+}
+
+.activity-stat.is-drive {
+  background: var(--state-drive-soft);
+}
+
+.activity-stat.is-charge {
+  background: var(--state-charge-soft);
+}
+
+.activity-stat.is-park {
+  background: var(--state-park-soft);
+}
+
+.activity-stat-label {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.activity-stat-label i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.activity-stat-label i.is-drive {
+  background: var(--state-drive);
+}
+
+.activity-stat-label i.is-charge {
+  background: var(--state-charge);
+}
+
+.activity-stat-label i.is-park {
+  background: var(--state-park);
+}
+
+.activity-stat strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-stat small {
+  color: var(--muted-2);
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.activity-skeleton {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-top: 2px;
+  border-radius: 12px;
+}
+
 .overview-view .vehicle-shortcut {
   display: flex;
   min-height: 48px;
@@ -1588,52 +2182,6 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.charge-map-card {
-  padding: 16px;
-}
-
-.charge-map-card .section-head {
-  margin-bottom: 10px;
-}
-
-.charge-map-body {
-  height: 220px;
-}
-
-.charge-map-skeleton {
-  display: block;
-  width: 100%;
-  height: 220px;
-  border-radius: 16px;
-}
-
-.charge-map-state {
-  display: flex;
-  min-height: 120px;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border-radius: 14px;
-  color: var(--muted);
-  background: #f7f9fb;
-  font-size: 11px;
-}
-
-.charge-map-state.error {
-  color: var(--accent-strong);
-  background: var(--accent-soft);
-}
-
-.charge-map-empty {
-  margin: 0;
-  padding: 30px 12px;
-  border-radius: 14px;
-  color: var(--muted);
-  background: #f7f9fb;
-  font-size: 11px;
-  text-align: center;
 }
 
 .charge-map-note {
@@ -2111,7 +2659,7 @@ h2 {
 
 .hero-skeleton {
   display: flex;
-  min-height: 220px;
+  min-height: 184px;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
@@ -2155,9 +2703,9 @@ h2 {
 
 .hero-skeleton-main {
   display: grid;
-  grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-columns: 78px minmax(0, 1fr) minmax(0, 0.84fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .hero-skeleton-orb {
@@ -2188,27 +2736,10 @@ h2 {
   height: 8px;
 }
 
-.hero-skeleton-grid {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.hero-skeleton-grid > i {
-  height: 32px;
-  border-radius: 10px;
-}
-
-.hero-skeleton-tires {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.hero-skeleton-tires > i {
-  height: 12px;
+.hero-skeleton-vehicle {
+  display: block;
+  height: 78px;
+  border-radius: 12px;
 }
 
 .hero-skeleton-foot {
@@ -2489,13 +3020,6 @@ h2 {
 .charge-skeleton-battery {
   width: 100%;
   height: 76px;
-  border-radius: 14px;
-}
-
-.charge-map-skeleton {
-  width: 100%;
-  height: 180px;
-  margin-top: 8px;
   border-radius: 14px;
 }
 
@@ -2975,18 +3499,78 @@ h2 {
   overflow: hidden;
 }
 
+.state-overview-head {
+  align-items: center;
+}
+
+.state-overview-title {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.state-overview-title h2 {
+  flex: none;
+}
+
+.state-overview-title > span {
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state-overview-distance {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+
+.state-overview-distance > span {
+  color: var(--muted-2);
+  font-size: 8px;
+  font-weight: 600;
+}
+
+.state-overview-distance strong {
+  color: var(--stats-ink);
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
 .state-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .state-kpi {
   min-width: 0;
-  padding: 10px;
-  border-radius: 13px;
-  background: #f7f9fb;
+  padding: 1px 10px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.state-kpi:first-child {
+  padding-left: 0;
+}
+
+.state-kpi:last-child {
+  padding-right: 0;
+}
+
+.state-kpi + .state-kpi {
+  border-left: 1px solid var(--line);
 }
 
 .state-name {
@@ -3033,7 +3617,7 @@ h2 {
 }
 
 .state-kpi.drive {
-  background: var(--state-drive-soft);
+  background: transparent;
 }
 
 .state-kpi.drive .state-name,
@@ -3046,7 +3630,7 @@ h2 {
 }
 
 .state-kpi.charge {
-  background: var(--state-charge-soft);
+  background: transparent;
 }
 
 .state-kpi.charge:active {
@@ -3063,7 +3647,7 @@ h2 {
 }
 
 .state-kpi.park {
-  background: var(--state-park-soft);
+  background: transparent;
 }
 
 .state-kpi.park .state-name,
@@ -3080,7 +3664,7 @@ h2 {
   width: 100%;
   height: 6px;
   overflow: hidden;
-  margin-top: 12px;
+  margin-top: 9px;
   border-radius: 999px;
   background: #edf0f3;
 }
@@ -3108,8 +3692,8 @@ h2 {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 3px 10px;
-  margin-top: 7px;
-  padding-top: 7px;
+  margin-top: 6px;
+  padding-top: 6px;
   border-top: 1px solid rgba(18, 24, 38, 0.06);
   color: var(--muted);
   font-size: 9px;
@@ -3663,9 +4247,10 @@ h2 {
   flex-direction: column;
   gap: 9px;
   margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--stats-soft);
+  padding: 11px 0 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
 }
 
 .selected-day-top {
@@ -3704,7 +4289,7 @@ h2 {
 .selected-day-states {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 0;
 }
 
 .selected-day-state {
@@ -3712,9 +4297,21 @@ h2 {
   min-width: 0;
   flex-direction: column;
   gap: 3px;
-  padding: 8px 9px;
-  border-radius: 11px;
-  background: rgba(255, 255, 255, 0.68);
+  padding: 0 9px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.selected-day-state:first-child {
+  padding-left: 0;
+}
+
+.selected-day-state:last-child {
+  padding-right: 0;
+}
+
+.selected-day-state + .selected-day-state {
+  border-left: 1px solid rgba(18, 24, 38, 0.08);
 }
 
 .selected-day-state-label {
@@ -3838,12 +4435,12 @@ h2 {
   box-shadow: 0 2px 8px rgba(18, 24, 38, 0.08);
 }
 
-.charge-mode-bar {
+.view-mode-bar {
   display: flex;
   justify-content: flex-end;
 }
 
-.charge-mode-switch {
+.view-mode-switch {
   display: grid;
   flex: none;
   grid-template-columns: repeat(2, minmax(48px, 1fr));
@@ -3853,7 +4450,7 @@ h2 {
   background: #e9eef3;
 }
 
-.charge-mode-switch button {
+.view-mode-switch button {
   min-height: 26px;
   padding: 5px 10px;
   border: 0;
@@ -3868,7 +4465,7 @@ h2 {
     box-shadow 0.18s ease;
 }
 
-.charge-mode-switch button.active {
+.view-mode-switch button.active {
   color: var(--cool-strong);
   background: #fff;
   box-shadow: 0 2px 8px rgba(18, 24, 38, 0.08);
@@ -4842,8 +5439,9 @@ h2 {
 
   .stats-controls {
     min-width: 0;
-    flex: none;
+    flex: 1;
     flex-wrap: nowrap;
+    justify-content: space-between;
     gap: 6px;
     padding: 0;
     border: 0;
@@ -4859,16 +5457,25 @@ h2 {
   }
 
   .stats-mode-switch button {
-    padding: 5px 10px;
+    position: relative;
+    min-height: 34px;
+    padding: 6px 11px;
     border-radius: 7px;
     font-size: 11px;
   }
 
+  .stats-mode-switch button::after {
+    position: absolute;
+    inset: -5px 0;
+    content: "";
+  }
+
   .year-select {
-    height: 28px;
-    padding: 0 22px 0 8px;
+    height: 34px;
+    margin-left: auto;
+    padding: 0 24px 0 9px;
     border-radius: 8px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .stats-view > .card {
@@ -4884,14 +5491,34 @@ h2 {
     font-size: 9px;
   }
 
+  .state-overview-head {
+    gap: 8px;
+  }
+
+  .state-overview-title {
+    gap: 5px;
+  }
+
+  .state-overview-title > span {
+    font-size: 8px;
+  }
+
+  .state-overview-distance > span {
+    font-size: 7.5px;
+  }
+
+  .state-overview-distance strong {
+    font-size: 16px;
+  }
+
   .state-kpi-grid {
-    gap: 4px;
-    margin-top: 4px;
+    gap: 0;
+    margin-top: 5px;
   }
 
   .state-kpi {
-    padding: 6px;
-    border-radius: 10px;
+    padding: 0 6px;
+    border-radius: 0;
   }
 
   .state-name {
@@ -4926,6 +5553,10 @@ h2 {
 
   .stats-mode-panel {
     gap: 6px;
+  }
+
+  .stats-mode-body {
+    min-height: 410px;
   }
 
   .metric-foot {
@@ -4973,6 +5604,10 @@ h2 {
     font-size: 16px;
   }
 
+  .calendar-panel-head {
+    margin-bottom: 0;
+  }
+
   .stats-panel-head > span {
     font-size: 9px;
   }
@@ -4984,7 +5619,7 @@ h2 {
 
   .calendar-toolbar {
     gap: 8px;
-    margin: 3px 0 2px;
+    margin: 1px 0 2px;
   }
 
   .calendar-toolbar strong {
@@ -4994,10 +5629,17 @@ h2 {
   }
 
   .month-nav {
-    width: 28px;
-    height: 28px;
+    position: relative;
+    width: 32px;
+    height: 32px;
     border-radius: 8px;
     font-size: 18px;
+  }
+
+  .month-nav::after {
+    position: absolute;
+    inset: -6px;
+    content: "";
   }
 
   .calendar-weekdays {
@@ -5069,8 +5711,9 @@ h2 {
   .selected-day-panel {
     gap: 4px;
     margin-top: 4px;
-    padding: 7px 8px;
-    border-radius: 9px;
+    padding: 7px 0 0;
+    border-radius: 0;
+    background: transparent;
   }
 
   .selected-day-top > div {
@@ -5095,7 +5738,7 @@ h2 {
   }
 
   .selected-day-states {
-    gap: 4px;
+    gap: 0;
   }
 
   .selected-day-state {
@@ -5103,8 +5746,17 @@ h2 {
     align-items: center;
     justify-content: space-between;
     gap: 3px;
-    padding: 5px 6px;
-    border-radius: 7px;
+    padding: 0 6px;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .selected-day-state:first-child {
+    padding-left: 0;
+  }
+
+  .selected-day-state:last-child {
+    padding-right: 0;
   }
 
   .selected-day-state-label {
@@ -5122,6 +5774,7 @@ h2 {
   }
 
   .calendar-legend {
+    justify-content: flex-start;
     gap: 3px;
     margin-top: 4px;
     font-size: 8px;
@@ -5434,7 +6087,8 @@ h2 {
     font-size: 12px;
   }
 
-  .charges-view .charge-mode-switch button {
+  .charges-view .view-mode-switch button,
+  .drives-view .view-mode-switch button {
     min-height: 44px;
     padding: 10px 13px;
     font-size: 12px;
@@ -5562,14 +6216,6 @@ h2 {
 }
 
 @media (max-width: 639px) and (max-height: 800px) {
-  .state-overview .section-head {
-    display: none;
-  }
-
-  .state-kpi-grid {
-    margin-top: 0;
-  }
-
   .calendar-toolbar {
     margin-top: 2px;
   }
@@ -5597,10 +6243,6 @@ h2 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .hero-skeleton {
-    min-height: 254px;
-  }
-
   .energy-chart-skeleton {
     height: 170px;
   }
@@ -5608,7 +6250,6 @@ h2 {
 
 @media (max-width: 639px) {
   .hero-skeleton {
-    min-height: 254px;
     gap: 8px;
     padding: 14px;
   }
@@ -5618,12 +6259,8 @@ h2 {
     gap: 8px;
   }
 
-  .hero-skeleton-grid > i {
-    height: 30px;
-  }
-
-  .hero-skeleton-tires {
-    display: none;
+  .hero-skeleton-vehicle {
+    height: 72px;
   }
 
   .energy-chart-skeleton {
@@ -5876,6 +6513,20 @@ h2 {
   gap: 7px;
 }
 
+.settings-options.theme-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.settings-options.theme-options button {
+  gap: 5px;
+  padding-inline: 6px;
+}
+
+.settings-options.theme-options svg {
+  width: 15px;
+  height: 15px;
+}
+
 .settings-options button {
   display: flex;
   min-height: 48px;
@@ -6045,7 +6696,7 @@ html[data-theme="dark"] .count-badge,
 html[data-theme="dark"] .view-head .count-badge,
 html[data-theme="dark"] .stats-mode-switch,
 html[data-theme="dark"] .range-tabs,
-html[data-theme="dark"] .charge-mode-switch,
+html[data-theme="dark"] .view-mode-switch,
 html[data-theme="dark"] .drive-filter-modes,
 html[data-theme="dark"] .charge-filter-modes,
 html[data-theme="dark"] .sentry-filters,
@@ -6056,16 +6707,16 @@ html[data-theme="dark"] .calendar-updating {
 html[data-theme="dark"] .recent-tab,
 html[data-theme="dark"] .tpms-grid > div,
 html[data-theme="dark"] .year-select,
-html[data-theme="dark"] .state-kpi,
 html[data-theme="dark"] .calendar-day,
 html[data-theme="dark"] .year-month-card,
 html[data-theme="dark"] .range-custom-field input,
 html[data-theme="dark"] .drive-filter-summary > div,
 html[data-theme="dark"] .charge-filter-summary > div,
 html[data-theme="dark"] .day-drive-state,
-html[data-theme="dark"] .day-track-state,
+html[data-theme="dark"] .drive-map-state,
 html[data-theme="dark"] .charge-map-empty,
-html[data-theme="dark"] .charge-map-state {
+html[data-theme="dark"] .charge-map-state,
+html[data-theme="dark"] .drive-map-empty {
   color: var(--text);
   background: #1a222d;
 }
@@ -6085,7 +6736,7 @@ html[data-theme="dark"] .footprints-back-link {
 
 html[data-theme="dark"] .stats-mode-switch button.active,
 html[data-theme="dark"] .range-tabs button.active,
-html[data-theme="dark"] .charge-mode-switch button.active,
+html[data-theme="dark"] .view-mode-switch button.active,
 html[data-theme="dark"] .drive-filter-modes button.active,
 html[data-theme="dark"] .charge-filter-modes button.active,
 html[data-theme="dark"] .sentry-filters button.active {
@@ -6128,7 +6779,8 @@ html[data-theme="dark"] .error-state {
 }
 
 html[data-theme="dark"] .inline-error,
-html[data-theme="dark"] .charge-map-state.error {
+html[data-theme="dark"] .charge-map-state.error,
+html[data-theme="dark"] .drive-map-state.error {
   color: #ffb3b8;
   background: #321a1e;
 }
@@ -6165,12 +6817,8 @@ html[data-theme="dark"] .year-month-state.park {
   color: var(--state-park);
 }
 
-html[data-theme="dark"] .selected-day-panel {
-  background: #172a35;
-}
-
-html[data-theme="dark"] .selected-day-state {
-  background: rgba(255, 255, 255, 0.055);
+html[data-theme="dark"] .selected-day-state + .selected-day-state {
+  border-left-color: var(--line);
 }
 
 html[data-theme="dark"] .state-share-bar,
@@ -6186,6 +6834,11 @@ html[data-theme="dark"] .calendar-day {
 
 html[data-theme="dark"] .calendar-day.outside {
   background: transparent;
+}
+
+html[data-theme="dark"] .day-drive-item {
+  border-color: var(--line);
+  background: #1a222d;
 }
 
 html[data-theme="dark"] .city-pill {
@@ -6222,16 +6875,6 @@ html[data-theme="dark"] .skeleton::after {
 
 html[data-theme="dark"] .map-shell {
   background: #141b24;
-}
-
-html[data-theme="dark"] .map-shell:not(.expanded) .leaflet-tile-pane {
-  filter: invert(1) hue-rotate(180deg) brightness(0.72) contrast(0.9)
-    saturate(0.7);
-}
-
-html[data-theme="dark"] .map-shell .amap-layer-tile {
-  filter: invert(1) hue-rotate(180deg) brightness(0.72) contrast(0.9)
-    saturate(0.7);
 }
 
 html[data-theme="dark"] .leaflet-control-attribution {

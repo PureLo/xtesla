@@ -15,6 +15,7 @@ import RangeCustom from '../components/RangeCustom.vue'
 import RangeStats from '../components/RangeStats.vue'
 import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
 import RangeTabs from '../components/RangeTabs.vue'
+import ViewModeSwitch from '../components/ViewModeSwitch.vue'
 import { enrichChargeAddresses, enrichChargeMapPlaces } from '../geocode'
 import { chargeMapSummary, t, unitLabel } from '../i18n'
 import {
@@ -545,32 +546,15 @@ onMounted(initialLoad)
     <div
       v-if="!error || charges.length"
       ref="modeBar"
-      class="charge-mode-bar"
+      class="view-mode-bar"
     >
-      <div
-        class="charge-mode-switch"
-        role="tablist"
-        :aria-label="t('charges.displayAria')"
-      >
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: viewMode === 'list' }"
-          :aria-selected="viewMode === 'list'"
-          @click="setViewMode('list')"
-        >
-          {{ t('charges.list') }}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          :class="{ active: viewMode === 'map' }"
-          :aria-selected="viewMode === 'map'"
-          @click="setViewMode('map')"
-        >
-          {{ t('charges.map') }}
-        </button>
-      </div>
+      <ViewModeSwitch
+        :model-value="viewMode"
+        :ariaLabel="t('charges.displayAria')"
+        :list-label="t('charges.list')"
+        :map-label="t('charges.map')"
+        @update:model-value="setViewMode"
+      />
     </div>
 
     <article

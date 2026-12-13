@@ -78,6 +78,28 @@ func (s *Server) handleVehicleStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status)
 }
 
+func (s *Server) handleVehicleActivity(w http.ResponseWriter, r *http.Request) {
+	carID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	hours := parseIntQuery(r, "hours", 24, 1, 72)
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	activity, err := s.store.VehicleActivity(ctx, carID, hours)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "车辆不存在")
+		return
+	}
+	if err != nil {
+		s.internalError(w, "vehicle activity", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, activity)
+}
+
 func (s *Server) handleVehicleBatteryRange(w http.ResponseWriter, r *http.Request) {
 	carID, ok := parseID(w, r.PathValue("id"))
 	if !ok {

@@ -1,24 +1,35 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 export type Theme = 'light' | 'dark'
+export type ThemePreference = Theme | 'system'
 
 const THEME_STORAGE_KEY = 'xtesla:theme'
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+const systemDark = ref(systemTheme.matches)
 
-function storedTheme(): Theme | null {
+function storedTheme(): ThemePreference | null {
   try {
     const value = window.localStorage.getItem(THEME_STORAGE_KEY)
-    return value === 'light' || value === 'dark' ? value : null
+    return value === 'light' || value === 'dark' || value === 'system'
+      ? value
+      : null
   } catch {
     return null
   }
 }
 
-function preferredTheme(): Theme {
-  return storedTheme() ?? (systemTheme.matches ? 'dark' : 'light')
+function systemPreference(): Theme {
+  return systemDark.value ? 'dark' : 'light'
 }
 
-export const theme = ref<Theme>(preferredTheme())
+export const themePreference = ref<ThemePreference>(
+  storedTheme() ?? 'system',
+)
+export const theme = computed<Theme>(() =>
+  themePreference.value === 'system'
+    ? systemPreference()
+    : themePreference.value,
+)
 
 function applyTheme(value: Theme) {
   const root = document.documentElement
@@ -29,9 +40,9 @@ function applyTheme(value: Theme) {
     ?.setAttribute('content', value === 'dark' ? '#0c1118' : '#f2f5f8')
 }
 
-export function setTheme(value: Theme) {
-  theme.value = value
-  applyTheme(value)
+export function setTheme(value: ThemePreference) {
+  themePreference.value = value
+  applyTheme(theme.value)
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, value)
   } catch {
@@ -40,14 +51,13 @@ export function setTheme(value: Theme) {
 }
 
 export function initTheme() {
-  const saved = storedTheme()
-  theme.value = preferredTheme()
+  themePreference.value = storedTheme() ?? 'system'
   applyTheme(theme.value)
   systemTheme.addEventListener('change', (event) => {
-    if (storedTheme()) {
+    systemDark.value = event.matches
+    if (themePreference.value !== 'system') {
       return
     }
-    theme.value = event.matches ? 'dark' : 'light'
     applyTheme(theme.value)
   })
 }

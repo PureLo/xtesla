@@ -501,6 +501,7 @@ make up
 GET  /api/health
 GET  /api/vehicles
 GET  /api/vehicles/{id}/status
+GET  /api/vehicles/{id}/activity?hours=24
 GET  /api/vehicles/{id}/battery-range?start=2026-12-04&end=2026-12-10&limit=240
 GET  /api/vehicles/{id}/drives?limit=20&offset=0
 GET  /api/vehicles/{id}/stats?months=6
@@ -525,6 +526,7 @@ GET  /api/geocode/district?name=成都市
 - 车辆休眠时 TeslaMate 不会持续上报，页面展示「最后更新」并标记数据是否过期。
 - 现有数据库没有车门、车窗、锁车、充电枪连接和维护模式状态；这些字段需要后续接入 Tesla Fleet API 或 Telemetry。
 - 当前驻车/行驶/充电状态来自未结束的 `drives` 与 `charging_processes` 记录，在线状态来自 `states`；空调与哨兵状态优先读取 TeslaMate MQTT retained 主题，电池预热、除霜和风扇来自最新一条 `positions`。车辆离线时不再展示陈旧的空调/风扇状态，风扇仅在空调开启时展示。未在充电时页面只显示“未充电”，不会推断为“未插枪”，因为数据库没有充电枪连接字段。
+- 车辆页的近 24 小时状态条按时间顺序合并 `drives` 与 `charging_processes` 区间，重叠部分不会重复计时，未被行程或充电占用的时间归为驻车；接口支持 `hours=1..72`，默认 24 小时。
 - TeslaMate 的地址来自其反向地理编码结果，存储在 `addresses` 表。
 - 应用不会修改或删除 TeslaMate 的短距离、短时长行程；只在行程列表和当天行程中折叠展示，日历与汇总统计仍基于原始 `drives` 记录。
 - 短行程合并规则：相邻行程间隔不超过 10 分钟，且任一段距离 `<0.5km` 或时长 `<3min`；合并卡片保留每段原始行程详情入口。
@@ -536,6 +538,7 @@ GET  /api/geocode/district?name=成都市
 - 配置 `VITE_AMAP_KEY` 和 `VITE_AMAP_SECURITY_CODE` 后使用高德地图 Web JS API，地图坐标会从 WGS84 转换为 GCJ-02；未配置或高德加载失败时自动回退 OpenStreetMap。
 - OSM 瓦片地址可通过 `VITE_MAP_TILE_URL` 替换。
 - 单次行程最多返回约 400 个抽稀轨迹点，避免手机加载数万条定位记录。
+- 行程页与充电页均在统计卡下方提供“列表 / 地图”切换，默认列表模式；行程页切到地图模式时才按当前筛选范围加载轨迹，切换筛选时会丢弃旧的轨迹摘要。
 - 轨迹范围接口最多取最近 80 段行程，每段最多约 64 个抽稀轨迹点；超出时返回 `truncated` 标记。
 - 城市足迹结果在后端缓存 5 分钟；请求带 `refresh=1` 时会重新汇总。
 - 城市足迹同时缓存在浏览器本地 24 小时，进入页面时先显示缓存并在后台更新；顶部刷新会清除足迹本地缓存。

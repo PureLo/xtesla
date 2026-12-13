@@ -5,7 +5,6 @@ import 'leaflet/dist/leaflet.css'
 import { loadAMap, type AMapNamespace } from '../amap'
 import { readCache, writeCache } from '../cache'
 import { locale, t } from '../i18n'
-import { theme } from '../theme'
 import { gcj02ToWgs84, wgs84ToGcj02 } from '../utils/geo'
 
 const ACCENT_COLOR = '#d81f2a'
@@ -245,10 +244,7 @@ function initAMap(AMap: AMapNamespace) {
     center: [center.lng, center.lat],
     viewMode: '2D',
     resizeEnable: true,
-    mapStyle:
-      theme.value === 'dark'
-        ? 'amap://styles/dark'
-        : 'amap://styles/normal',
+    mapStyle: 'amap://styles/normal',
   })
   amap.on('click', handleMapClick)
   renderAMap()
@@ -839,14 +835,7 @@ watch(
   { deep: true },
 )
 
-watch([locale, theme], () => {
-  if (amap) {
-    amap.setMapStyle?.(
-      theme.value === 'dark'
-        ? 'amap://styles/dark'
-        : 'amap://styles/normal',
-    )
-  }
+watch(locale, () => {
   render()
 })
 

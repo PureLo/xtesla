@@ -14,10 +14,12 @@ import { t } from '../i18n'
 import { defaultCustomRange } from '../range'
 import { usePageLoading } from '../refresh'
 import type {
+  ActivitySegment,
   BatteryRangePoint,
   BatteryRangeHistory,
   DriveSummary,
   SentryAlert,
+  VehicleActivity,
   VehicleStatus,
 } from '../types'
 import { amapMarkerURL } from '../utils/geo'
@@ -27,10 +29,11 @@ import {
   driveStartLabel,
   driveStartName,
   formatAge,
+  formatCompactDuration,
   formatDateTime,
   formatKm,
   formatNumber,
-  formatTemp,
+  formatTime,
   statusTone,
 } from '../utils'
 import { loadPrimaryVehicle } from '../vehicles'
@@ -46,13 +49,16 @@ const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const statusLoading = ref(true)
+const activityLoading = ref(true)
 const recentDrivesLoading = ref(true)
 const historyLoading = ref(true)
 const alertLoading = ref(true)
 const statusError = ref('')
+const activityError = ref('')
 const recentDrivesError = ref('')
 const historyError = ref('')
 const status = ref<VehicleStatus | null>(null)
+const activity = ref<VehicleActivity | null>(null)
 const recentDrives = ref<DriveSummary[]>([])
 const batteryHistory = ref<BatteryRangeHistory | null>(null)
 const sentryAlert = ref<SentryAlert | null>(null)
@@ -73,6 +79,26 @@ interface VehicleStatusTag {
     | 'sentry'
     | 'sentry-off'
 }
+
+interface ActivityPart {
+  kind: ActivitySegment['kind']
+  label: string
+  seconds: number
+  percentLabel: string
+  duration: string
+}
+
+type TireKey = 'fl' | 'fr' | 'rl' | 'rr'
+
+interface TireReading {
+  key: TireKey
+  label: string
+  value: string
+  warning: boolean
+  missing: boolean
+}
+
+const TIRE_LOW_BAR = 2.5
 
 const battery = computed(() => status.value?.battery_level ?? 0)
 const sentryAlertEvents = computed(() => sentryAlert.value?.event_count ?? 0)
@@ -203,6 +229,43 @@ const fullRangeKm = computed(() => {
   }
   return (range / level) * 100
 })
+const tireSummaryLabel = computed(() => {
+  const tpms = status.value?.tpms
+  if (!tpms) {
+    return t('overview.tirePressure')
+  }
+  return [
+    t('overview.tirePressure'),
+    `${t('overview.frontAxle')} ${t('overview.frontLeft')} ${formatNumber(tpms.fl, 1)} / ${t('overview.frontRight')} ${formatNumber(tpms.fr, 1)}`,
+    `${t('overview.rearAxle')} ${t('overview.rearLeft')} ${formatNumber(tpms.rl, 1)} / ${t('overview.rearRight')} ${formatNumber(tpms.rr, 1)}`,
+  ].join(' · ')
+})
+const tireReadings = computed<TireReading[]>(() => {
+  const tpms = status.value?.tpms
+  const defs: {
+    key: TireKey
+    labelKey:
+      | 'overview.frontLeft'
+      | 'overview.frontRight'
+      | 'overview.rearLeft'
+      | 'overview.rearRight'
+  }[] = [
+    { key: 'fl', labelKey: 'overview.frontLeft' },
+    { key: 'fr', labelKey: 'overview.frontRight' },
+    { key: 'rl', labelKey: 'overview.rearLeft' },
+    { key: 'rr', labelKey: 'overview.rearRight' },
+  ]
+  return defs.map(({ key, labelKey }) => {
+    const reading = tpms?.[key] ?? null
+    return {
+      key,
+      label: t(labelKey),
+      value: formatNumber(reading, 1),
+      warning: reading != null && reading < TIRE_LOW_BAR,
+      missing: reading == null,
+    }
+  })
+})
 const batteryColor = computed(() => {
   const level = status.value?.battery_level
   if (level == null) {
@@ -220,6 +283,76 @@ const batteryStyle = computed(() => ({
   background: `conic-gradient(${batteryColor.value} ${battery.value}%, rgba(255,255,255,.18) 0)`,
   '--battery-color': batteryColor.value,
 }))
+const activitySegments = computed(() =>
+  (activity.value?.segments ?? []).filter(
+    (segment) => segment.duration_seconds > 0,
+  ),
+)
+
+function activityDuration(seconds: number): string {
+  const minutes = seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : 0
+  return formatCompactDuration(minutes)
+}
+
+function formatTempShort(value: number | null): string {
+  return value == null || Number.isNaN(value) ? '--' : `${value.toFixed(1)}°`
+}
+
+const activityParts = computed<ActivityPart[]>(() => {
+  const current = activity.value
+  const total = current?.duration_seconds ?? 0
+  if (!current || total <= 0) {
+    return []
+  }
+  const entries = [
+    {
+      kind: 'drive' as const,
+      label: t('overview.activityDrive'),
+      seconds: current.driving_seconds,
+    },
+    {
+      kind: 'charge' as const,
+      label: t('overview.activityCharge'),
+      seconds: current.charging_seconds,
+    },
+    {
+      kind: 'park' as const,
+      label: t('overview.activityPark'),
+      seconds: current.parked_seconds,
+    },
+  ]
+  return entries.map((entry) => {
+    const percent = (entry.seconds / total) * 100
+    return {
+      ...entry,
+      percentLabel: `${percent >= 10 ? percent.toFixed(0) : percent.toFixed(1)}%`,
+      duration: activityDuration(entry.seconds),
+    }
+  })
+})
+const activityAriaLabel = computed(() => {
+  const parts = activityParts.value
+  const value = (kind: ActivityPart['kind']) =>
+    parts.find((part) => part.kind === kind)?.duration ??
+    activityDuration(0)
+  return t('overview.activityAria', {
+    driving: value('drive'),
+    charging: value('charge'),
+    parked: value('park'),
+  })
+})
+
+function activitySegmentTitle(segment: ActivitySegment): string {
+  const labels: Record<ActivitySegment['kind'], string> = {
+    drive: t('overview.activityDrive'),
+    charge: t('overview.activityCharge'),
+    park: t('overview.activityPark'),
+  }
+  return `${labels[segment.kind]} ${formatTime(segment.start_date)}–${formatTime(
+    segment.end_date,
+  )} · ${activityDuration(segment.duration_seconds)}`
+}
+
 const tone = computed(() => (status.value ? statusTone(status.value) : 'offline'))
 const hasLocation = computed(
   () => status.value?.latitude != null && status.value?.longitude != null,
@@ -244,6 +377,22 @@ async function loadStatus() {
       loadError instanceof Error ? loadError.message : t('error.statusLoad')
   } finally {
     statusLoading.value = false
+  }
+}
+
+async function loadActivity() {
+  if (!vehicleID) {
+    return
+  }
+  activityLoading.value = true
+  activityError.value = ''
+  try {
+    activity.value = await api.activity(vehicleID, 24)
+  } catch (loadError) {
+    activityError.value =
+      loadError instanceof Error ? loadError.message : t('overview.noActivity')
+  } finally {
+    activityLoading.value = false
   }
 }
 
@@ -311,6 +460,7 @@ async function loadOverview() {
     vehicleID = vehicle.id
     loading.value = false
     void loadStatus()
+    void loadActivity()
     void loadRecentDrives()
     void loadBatteryHistory()
     void loadSentryAlert()
@@ -321,6 +471,7 @@ async function loadOverview() {
     loading.value = false
     if (!vehicleID) {
       statusLoading.value = false
+      activityLoading.value = false
       recentDrivesLoading.value = false
       historyLoading.value = false
       alertLoading.value = false
@@ -333,7 +484,7 @@ async function refreshStatus() {
     return
   }
   refreshing.value = true
-  await Promise.allSettled([loadStatus(), loadSentryAlert()])
+  await Promise.allSettled([loadStatus(), loadActivity(), loadSentryAlert()])
   refreshing.value = false
 }
 
@@ -397,14 +548,17 @@ onUnmounted(() => {
             <i class="skeleton skeleton-line"></i>
             <i class="skeleton skeleton-line"></i>
           </span>
-          <span class="hero-skeleton-grid">
-            <i v-for="index in 4" :key="index" class="skeleton"></i>
-          </span>
-          <span class="hero-skeleton-tires">
-            <i v-for="index in 4" :key="index" class="skeleton skeleton-line"></i>
-          </span>
+          <span class="skeleton hero-skeleton-vehicle"></span>
         </div>
         <span class="skeleton skeleton-line hero-skeleton-foot"></span>
+      </article>
+
+      <article class="card activity-card">
+        <div class="section-head">
+          <h2>{{ t('overview.activityTitle') }}</h2>
+          <span>{{ t('overview.activityRolling') }}</span>
+        </div>
+        <span class="skeleton activity-skeleton"></span>
       </article>
 
       <div class="card vehicle-shortcut vehicle-shortcut-skeleton">
@@ -455,15 +609,28 @@ onUnmounted(() => {
               <span v-if="status.vehicle.vin_suffix">· VIN …{{ status.vehicle.vin_suffix }}</span>
             </p>
           </div>
-          <div class="hero-status" :aria-label="t('overview.currentStatus')">
-            <span
-              v-for="tag in vehicleStatusTags"
-              :key="tag.key"
-              class="hero-status-pill"
-              :class="`tone-${tag.tone}`"
-            >
-              {{ tag.label }}
-            </span>
+          <div class="hero-head-side">
+            <div class="hero-status" :aria-label="t('overview.currentStatus')">
+              <span
+                v-for="tag in vehicleStatusTags"
+                :key="tag.key"
+                class="hero-status-pill"
+                :class="`tone-${tag.tone}`"
+              >
+                {{ tag.label }}
+              </span>
+            </div>
+            <div class="hero-quick-stats">
+              <span>
+                <small>{{ t('overview.insideTemp') }}</small>
+                <strong>{{ formatTempShort(status.inside_temp_c) }}</strong>
+              </span>
+              <i class="hero-quick-divider" aria-hidden="true"></i>
+              <span>
+                <small>{{ t('overview.outsideTemp') }}</small>
+                <strong>{{ formatTempShort(status.outside_temp_c) }}</strong>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -501,68 +668,121 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="hero-side">
-            <div class="hero-data-grid">
-              <div>
-                <span>{{ t('overview.totalOdometer') }}</span>
-                <strong>
-                  {{ formatNumber(status.odometer_km, 0) }}<small> km</small>
-                </strong>
-              </div>
-              <div>
-                <span>{{ t('overview.currentSpeed') }}</span>
-                <strong>
-                  {{ formatNumber(status.speed_kmh, 0) }}<small> km/h</small>
-                </strong>
-              </div>
-              <div>
-                <span>{{ t('overview.insideTemp') }}</span>
-                <strong>{{ formatTemp(status.inside_temp_c) }}</strong>
-              </div>
-              <div>
-                <span>{{ t('overview.outsideTemp') }}</span>
-                <strong>{{ formatTemp(status.outside_temp_c) }}</strong>
-              </div>
-            </div>
-
-            <div class="hero-tire-card">
-              <div class="hero-tire-title">
-                <span>{{ t('overview.tirePressure') }}</span>
-              </div>
-              <div class="hero-tire-values">
-                <div class="tire-position front-left">
-                  <span>{{ t('overview.frontLeft') }}</span>
-                  <strong>{{ formatNumber(status.tpms.fl, 1) }}<small>bar</small></strong>
-                </div>
-                <div class="tire-position front-right">
-                  <span>{{ t('overview.frontRight') }}</span>
-                  <strong>{{ formatNumber(status.tpms.fr, 1) }}<small>bar</small></strong>
-                </div>
-                <div class="tire-position rear-left">
-                  <span>{{ t('overview.rearLeft') }}</span>
-                  <strong>{{ formatNumber(status.tpms.rl, 1) }}<small>bar</small></strong>
-                </div>
-                <div class="tire-position rear-right">
-                  <span>{{ t('overview.rearRight') }}</span>
-                  <strong>{{ formatNumber(status.tpms.rr, 1) }}<small>bar</small></strong>
-                </div>
-              </div>
-            </div>
+          <div class="hero-vehicle-visual">
+            <span class="hero-car-stage">
+              <img
+                class="hero-car-photo"
+                src="/vehicle-modely-official-480.webp"
+                srcset="
+                  /vehicle-modely-official-240.webp 240w,
+                  /vehicle-modely-official-320.webp 320w,
+                  /vehicle-modely-official-480.webp 480w,
+                  /vehicle-modely-official-720.webp 720w
+                "
+                sizes="(min-width: 640px) 320px, (min-width: 560px) 240px, (max-width: 359px) 108px, 136px"
+                width="817"
+                height="357"
+                alt=""
+                aria-hidden="true"
+                draggable="false"
+                loading="eager"
+                fetchpriority="high"
+                decoding="async"
+              />
+            </span>
+            <span
+              class="hero-tire-summary"
+              role="group"
+              :aria-label="tireSummaryLabel"
+              :title="tireSummaryLabel"
+            >
+              <span class="hero-tire-title">
+                <small>{{ t('overview.tirePressureShort') }}</small>
+                <em>{{ t('overview.tirePressureUnit') }}</em>
+              </span>
+              <span class="hero-tire-grid">
+                <span
+                  v-for="reading in tireReadings"
+                  :key="reading.key"
+                  class="hero-tire-cell"
+                  :class="{
+                    'is-warning': reading.warning,
+                    'is-missing': reading.missing,
+                  }"
+                >
+                  <small>{{ reading.label }}</small>
+                  <strong>{{ reading.value }}</strong>
+                </span>
+              </span>
+            </span>
           </div>
         </div>
 
         <div class="hero-foot">
-          <span>
-            {{
-              t('overview.lastUpdated', {
-                age: formatAge(status.data_age_seconds),
-              })
-            }}
+          <span class="hero-foot-meta">
+            <span>
+              {{
+                t('overview.lastUpdated', {
+                  age: formatAge(status.data_age_seconds),
+                })
+              }}
+            </span>
+            <span v-if="status.stale" class="stale-note">
+              {{ t('overview.maySleep') }}
+            </span>
           </span>
-          <span v-if="status.stale" class="stale-note">
-            {{ t('overview.maySleep') }}
+          <span class="hero-foot-odometer">
+            <small>{{ t('overview.totalOdometer') }}</small>
+            <strong>{{ formatNumber(status.odometer_km, 0) }}</strong>
+            <em>km</em>
           </span>
         </div>
+      </article>
+
+      <article class="card activity-card">
+        <div class="section-head">
+          <h2>{{ t('overview.activityTitle') }}</h2>
+          <span>{{ t('overview.activityRolling') }}</span>
+        </div>
+        <span
+          v-if="activityLoading && !activity"
+          class="skeleton activity-skeleton"
+          aria-hidden="true"
+        ></span>
+        <template v-else-if="activitySegments.length">
+          <div
+            class="activity-track"
+            role="img"
+            :aria-label="activityAriaLabel"
+          >
+            <span
+              v-for="(segment, index) in activitySegments"
+              :key="`${segment.start_date}-${index}`"
+              class="activity-segment"
+              :class="`is-${segment.kind}`"
+              :style="{ flexGrow: segment.duration_seconds }"
+              :title="activitySegmentTitle(segment)"
+            ></span>
+          </div>
+          <div class="activity-legend">
+            <div
+              v-for="part in activityParts"
+              :key="part.kind"
+              class="activity-stat"
+              :class="`is-${part.kind}`"
+            >
+              <span class="activity-stat-label">
+                <i :class="`is-${part.kind}`"></i>
+                {{ part.label }}
+              </span>
+              <strong>{{ part.duration }}</strong>
+              <small>{{ part.percentLabel }}</small>
+            </div>
+          </div>
+        </template>
+        <p v-else class="empty-text">
+          {{ activityError || t('overview.noActivity') }}
+        </p>
       </article>
 
       <RouterLink

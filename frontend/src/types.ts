@@ -43,6 +43,25 @@ export interface VehicleStatus {
   stale: boolean
 }
 
+export type ActivityKind = 'drive' | 'charge' | 'park'
+
+export interface ActivitySegment {
+  kind: ActivityKind
+  start_date: string
+  end_date: string
+  duration_seconds: number
+}
+
+export interface VehicleActivity {
+  start_date: string
+  end_date: string
+  duration_seconds: number
+  driving_seconds: number
+  charging_seconds: number
+  parked_seconds: number
+  segments: ActivitySegment[]
+}
+
 export interface DriveSummary {
   id: number
   start_date: string
