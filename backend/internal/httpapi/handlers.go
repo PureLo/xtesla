@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -122,6 +123,11 @@ func (s *Server) handleVehicleBatteryRange(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	limit := parseIntQuery(r, "limit", 240, 60, 600)
+	cacheKey := fmt.Sprintf("%d:%s:%s:%d", carID, startDate, endDate, limit)
+	if cached, ok := s.batteryCache.get(cacheKey); ok {
+		writeJSON(w, http.StatusOK, cached)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
@@ -137,6 +143,7 @@ func (s *Server) handleVehicleBatteryRange(w http.ResponseWriter, r *http.Reques
 		s.internalError(w, "vehicle battery range", err)
 		return
 	}
+	s.batteryCache.set(cacheKey, history)
 	writeJSON(w, http.StatusOK, history)
 }
 
@@ -153,6 +160,7 @@ func (s *Server) handleVehicleDrives(w http.ResponseWriter, r *http.Request) {
 		startDate = date
 		endDate = date
 	}
+	startDate, endDate = s.boundedHistoryRange(startDate, endDate)
 	if startDate != "" {
 		if _, err := time.Parse("2006-01-02", startDate); err != nil {
 			writeError(w, http.StatusBadRequest, "日期格式无效")
@@ -234,6 +242,11 @@ func (s *Server) handleVehicleCalendar(w http.ResponseWriter, r *http.Request) {
 	}
 	year := parseIntQuery(r, "year", 0, 0, 9999)
 	month := parseIntQuery(r, "month", 0, 0, 12)
+	cacheKey := fmt.Sprintf("%d:%d:%d", carID, year, month)
+	if cached, ok := s.calendarCache.get(cacheKey); ok {
+		writeJSON(w, http.StatusOK, cached)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -243,6 +256,7 @@ func (s *Server) handleVehicleCalendar(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "vehicle calendar", err)
 		return
 	}
+	s.calendarCache.set(cacheKey, stats)
 	writeJSON(w, http.StatusOK, stats)
 }
 
@@ -271,6 +285,11 @@ func (s *Server) handleVehicleTracks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "日期范围无效")
 		return
 	}
+	cacheKey := fmt.Sprintf("%d:%s:%s", carID, startDate, endDate)
+	if cached, ok := s.tracksCache.get(cacheKey); ok {
+		writeJSON(w, http.StatusOK, cached)
+		return
+	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
@@ -280,6 +299,7 @@ func (s *Server) handleVehicleTracks(w http.ResponseWriter, r *http.Request) {
 		s.internalError(w, "vehicle tracks", err)
 		return
 	}
+	s.tracksCache.set(cacheKey, tracks)
 	writeJSON(w, http.StatusOK, tracks)
 }
 
@@ -384,6 +404,7 @@ func (s *Server) handleVehicleCharges(w http.ResponseWriter, r *http.Request) {
 		startDate = date
 		endDate = date
 	}
+	startDate, endDate = s.boundedHistoryRange(startDate, endDate)
 	if startDate != "" {
 		if _, err := time.Parse("2006-01-02", startDate); err != nil {
 			writeError(w, http.StatusBadRequest, "日期格式无效")
@@ -426,6 +447,7 @@ func (s *Server) handleVehicleChargeMap(w http.ResponseWriter, r *http.Request) 
 	}
 	startDate := r.URL.Query().Get("start")
 	endDate := r.URL.Query().Get("end")
+	startDate, endDate = s.boundedHistoryRange(startDate, endDate)
 	if startDate != "" {
 		if _, err := time.Parse("2006-01-02", startDate); err != nil {
 			writeError(w, http.StatusBadRequest, "日期格式无效")
@@ -478,6 +500,21 @@ func (s *Server) handleCharge(w http.ResponseWriter, r *http.Request) {
 func (s *Server) internalError(w http.ResponseWriter, operation string, err error) {
 	s.log.Error("request failed", "operation", operation, "error", err)
 	writeError(w, http.StatusInternalServerError, "服务内部错误")
+}
+
+func (s *Server) boundedHistoryRange(startDate, endDate string) (string, string) {
+	const maxHistoryYears = 10
+	now := time.Now()
+	if s.cfg.Location != nil {
+		now = now.In(s.cfg.Location)
+	}
+	if startDate == "" {
+		startDate = now.AddDate(-maxHistoryYears, 0, 0).Format("2006-01-02")
+	}
+	if endDate == "" {
+		endDate = now.Format("2006-01-02")
+	}
+	return startDate, endDate
 }
 
 func parseID(w http.ResponseWriter, value string) (int, bool) {

@@ -1,19 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { api } from '../api'
-import { readCache, writeCache } from '../cache'
 import LocationMap from '../components/LocationMap.vue'
+import { loadFootprintsData } from '../footprints'
 import { provinceCitySummary, t } from '../i18n'
 import { usePageLoading } from '../refresh'
 import type { Footprints } from '../types'
 import { formatDateTime, formatKm, formatNumber } from '../utils'
+import { loadPrimaryVehicle } from '../vehicles'
 
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const footprints = ref<Footprints | null>(null)
-const FOOTPRINTS_CACHE_TTL = 24 * 60 * 60 * 1000
+let cancelled = false
 
 const places = computed(
   () =>
@@ -70,23 +70,19 @@ async function loadFootprints(refresh = false) {
   }
   error.value = ''
   try {
-    const vehicles = await api.vehicles()
-    if (vehicles.length === 0) {
+    const vehicle = await loadPrimaryVehicle()
+    if (!vehicle) {
       error.value = t('error.noVehicle')
       return
     }
-    const vehicleID = vehicles[0].id
-    const cacheKey = `xtesla:cache:footprints:v1:${vehicleID}`
-    if (!refresh) {
-      const cached = readCache<Footprints>(cacheKey)
-      if (cached) {
-        footprints.value = cached
+    await loadFootprintsData(vehicle.id, {
+      refresh,
+      isCancelled: () => cancelled,
+      onUpdate: (value) => {
+        footprints.value = value
         loading.value = false
-      }
-    }
-    const fresh = await api.footprints(vehicleID, refresh)
-    footprints.value = fresh
-    writeCache(cacheKey, fresh, FOOTPRINTS_CACHE_TTL)
+      },
+    })
   } catch (loadError) {
     error.value =
       loadError instanceof Error ? loadError.message : t('error.loadFailed')
@@ -101,6 +97,9 @@ usePageLoading(
 )
 onMounted(() => {
   void loadFootprints()
+})
+onBeforeUnmount(() => {
+  cancelled = true
 })
 </script>
 

@@ -118,9 +118,7 @@ const en = {
   'overview.activityAria':
     'Last 24 hours: driving {driving}, charging {charging}, parked {parked}',
   'overview.noActivity': 'No activity data for the last 24 hours',
-  'overview.battery': 'Battery',
   'overview.displayedRange': 'Displayed range',
-  'overview.usableBattery': 'Usable battery {value}%',
   'overview.fullChargeEstimate': 'Estimated from displayed range and battery level',
   'overview.fullChargeApprox': '100% ≈ {value}',
   'overview.totalOdometer': 'ODO',
@@ -462,9 +460,7 @@ const zh: Record<MessageKey, string> = {
   'overview.activityAria':
     '近 24 小时：行驶 {driving}，充电 {charging}，驻车 {parked}',
   'overview.noActivity': '近 24 小时暂无活动数据',
-  'overview.battery': '电量',
   'overview.displayedRange': '表显续航',
-  'overview.usableBattery': '可用电量 {value}%',
   'overview.fullChargeEstimate': '按当前表显续航和电量折算的满电估算',
   'overview.fullChargeApprox': '满电约 {value}',
   'overview.totalOdometer': '总里程',

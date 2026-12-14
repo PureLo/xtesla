@@ -171,12 +171,17 @@ func (s *Store) DriveByID(ctx context.Context, driveID int) (DriveDetail, error)
 		return DriveDetail{}, err
 	}
 
-	points, err := s.drivePoints(ctx, driveID, 400)
+	points, totalPoints, err := s.drivePoints(ctx, driveID, 400)
 	if err != nil {
 		return DriveDetail{}, err
 	}
 
-	return DriveDetail{Drive: drive, Points: points}, nil
+	return DriveDetail{
+		Drive:       drive,
+		Points:      points,
+		TotalPoints: totalPoints,
+		Downsampled: totalPoints > len(points),
+	}, nil
 }
 
 func (s *Store) Tracks(
@@ -316,7 +321,11 @@ func (s *Store) Tracks(
 	}, nil
 }
 
-func (s *Store) drivePoints(ctx context.Context, driveID, maxPoints int) ([]DrivePoint, error) {
+func (s *Store) drivePoints(
+	ctx context.Context,
+	driveID,
+	maxPoints int,
+) ([]DrivePoint, int, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH sampled AS (
 			SELECT
@@ -326,25 +335,26 @@ func (s *Store) drivePoints(ctx context.Context, driveID, maxPoints int) ([]Driv
 				speed,
 				battery_level,
 				power,
-				row_number() OVER (ORDER BY date) AS rn,
-				count(*) OVER () AS total
+				count(*) OVER () AS total_points,
+				row_number() OVER (ORDER BY date) AS rn
 			FROM positions
 			WHERE drive_id = $1
 		)
-		SELECT date, latitude, longitude, speed, battery_level, power
+		SELECT date, latitude, longitude, speed, battery_level, power, total_points
 		FROM sampled
 		WHERE
-			total <= $2
+			total_points <= $2
 			OR rn = 1
-			OR rn = total
-			OR (rn - 1) % GREATEST(ceil(total::numeric / $2)::int, 1) = 0
+			OR rn = total_points
+			OR (rn - 1) % GREATEST(ceil(total_points::numeric / $2)::int, 1) = 0
 		ORDER BY date`, driveID, maxPoints)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
 	points := make([]DrivePoint, 0, maxPoints+1)
+	totalPoints := 0
 	for rows.Next() {
 		var (
 			point DrivePoint
@@ -357,11 +367,12 @@ func (s *Store) drivePoints(ctx context.Context, driveID, maxPoints int) ([]Driv
 			&point.SpeedKMH,
 			&point.BatteryLevel,
 			&point.PowerKW,
+			&totalPoints,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		point.At = normalizeTime(at)
 		points = append(points, point)
 	}
-	return points, rows.Err()
+	return points, totalPoints, rows.Err()
 }

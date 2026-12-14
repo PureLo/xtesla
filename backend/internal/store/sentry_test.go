@@ -173,6 +173,7 @@ func TestSentryAlertAfterLastDrive(t *testing.T) {
 	}
 
 	reader := NewSentryReader(path, time.UTC)
+	reader.Warm(context.Background())
 	after := time.Date(2026, 12, 8, 9, 30, 0, 0, time.UTC)
 	alert, err := reader.AlertAfter(context.Background(), after)
 	if err != nil {

@@ -33,6 +33,7 @@ func (s *Store) BatteryRangeHistory(
 			SELECT
 				date,
 				battery_level,
+				usable_battery_level,
 				coalesce(
 					rated_battery_range_km,
 					ideal_battery_range_km
@@ -49,7 +50,7 @@ func (s *Store) BatteryRangeHistory(
 				ideal_battery_range_km
 			  ) IS NOT NULL
 		)
-		SELECT date, battery_level, range_km, total
+		SELECT date, battery_level, usable_battery_level, range_km, total
 		FROM sampled
 		WHERE
 			total <= $4
@@ -78,6 +79,7 @@ func (s *Store) BatteryRangeHistory(
 		if err := rows.Scan(
 			&at,
 			&point.BatteryLevel,
+			&point.UsableBatteryLevel,
 			&point.RangeKM,
 			&total,
 		); err != nil {

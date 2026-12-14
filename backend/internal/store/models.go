@@ -94,8 +94,10 @@ type TrackPoint struct {
 }
 
 type DriveDetail struct {
-	Drive  DriveSummary `json:"drive"`
-	Points []DrivePoint `json:"points"`
+	Drive       DriveSummary `json:"drive"`
+	Points      []DrivePoint `json:"points"`
+	TotalPoints int          `json:"total_points"`
+	Downsampled bool         `json:"downsampled"`
 }
 
 type ChargeSummary struct {
@@ -133,8 +135,10 @@ type ChargePoint struct {
 }
 
 type ChargeDetail struct {
-	Charge ChargeSummary `json:"charge"`
-	Points []ChargePoint `json:"points"`
+	Charge      ChargeSummary `json:"charge"`
+	Points      []ChargePoint `json:"points"`
+	TotalPoints int           `json:"total_points"`
+	Downsampled bool          `json:"downsampled"`
 }
 
 type ChargePage struct {
@@ -167,9 +171,10 @@ type ChargeMap struct {
 }
 
 type BatteryRangePoint struct {
-	At           time.Time `json:"at"`
-	BatteryLevel *int      `json:"battery_level"`
-	RangeKM      *float64  `json:"range_km"`
+	At                 time.Time `json:"at"`
+	BatteryLevel       *int      `json:"battery_level"`
+	UsableBatteryLevel *int      `json:"usable_battery_level"`
+	RangeKM            *float64  `json:"range_km"`
 }
 
 type BatteryRangeHistory struct {

@@ -24,6 +24,10 @@ function resize() {
   chart?.resize()
 }
 
+function hideTooltip() {
+  chart?.dispatchAction({ type: 'hideTip' })
+}
+
 function spanLabelFormat(spanMs: number): (value: number) => string {
   const spanHours = spanMs / 3_600_000
   return (value: number) => {
@@ -193,13 +197,21 @@ function render() {
   const timeline = chartTimeline()
   const rangeKnown = knownPoints((point) => point.range_km)
   const batteryKnown = knownPoints((point) => point.battery_level)
+  const usableKnown = knownPoints(
+    (point) => point.usable_battery_level ?? point.battery_level,
+  )
   const batteryAligned = alignedData(batteryKnown, timeline)
+  const usableAligned = alignedData(usableKnown, timeline)
   const rangeAligned = alignedData(rangeKnown, timeline)
-  const fullRangeAxisMax = actualFullRange(batteryAligned, rangeAligned)
+  const fullRangeAxisMax = actualFullRange(usableAligned, rangeAligned)
   const axisColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
   const axisLine = theme.value === 'dark' ? '#344050' : '#dfe5ec'
   const splitLine = theme.value === 'dark' ? '#263140' : '#edf1f5'
   const legendColor = theme.value === 'dark' ? '#93a0b2' : '#8a94a3'
+  const tooltipBackground =
+    theme.value === 'dark' ? 'rgba(16, 22, 30, 0.96)' : 'rgba(255, 255, 255, 0.98)'
+  const tooltipBorder = theme.value === 'dark' ? '#394656' : '#dfe5ec'
+  const tooltipText = theme.value === 'dark' ? '#e6edf6' : '#121826'
 
   chart.setOption({
     animationDuration: 300,
@@ -213,6 +225,14 @@ function render() {
     },
     tooltip: {
       trigger: 'axis',
+      confine: true,
+      backgroundColor: tooltipBackground,
+      borderColor: tooltipBorder,
+      borderWidth: 1,
+      padding: [8, 10],
+      textStyle: { color: tooltipText, fontSize: 11 },
+      extraCssText:
+        'border-radius:10px;box-shadow:0 10px 26px rgba(8,12,18,0.18);',
       formatter: tooltipFormatter,
     },
     grid: { left: 40, right: 42, top: 24, bottom: 26 },
@@ -297,10 +317,14 @@ function render() {
 onMounted(() => {
   render()
   window.addEventListener('resize', resize)
+  window.addEventListener('scroll', hideTooltip, { passive: true })
+  window.addEventListener('touchmove', hideTooltip, { passive: true })
 })
 watch([() => props.points, theme, locale], render, { deep: true })
 onUnmounted(() => {
   window.removeEventListener('resize', resize)
+  window.removeEventListener('scroll', hideTooltip)
+  window.removeEventListener('touchmove', hideTooltip)
   chart?.dispose()
   chart = null
 })

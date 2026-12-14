@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCache, readCacheStale, writeCache } from '../cache'
 import FootprintsSummary from '../components/FootprintsSummary.vue'
 import MonthCalendar from '../components/MonthCalendar.vue'
 import { driveGroupLink, groupShortDrives } from '../driveMerge'
+import { loadFootprintsData } from '../footprints'
 import { enrichDriveAddresses } from '../geocode'
 import { t, unitLabel } from '../i18n'
 import type {
@@ -51,9 +52,9 @@ const dayDrivesError = ref('')
 let vehicleID: number | null = null
 let requestVersion = 0
 let dayDrivesVersion = 0
-const FOOTPRINTS_CACHE_TTL = 24 * 60 * 60 * 1000
 const CALENDAR_CACHE_TTL = 5 * 60 * 1000
 const CALENDAR_STALE_TTL = 24 * 60 * 60 * 1000
+let footprintsCancelled = false
 
 const yearOptions = computed(() => {
   const values = new Set<number>(calendar.value?.years ?? [])
@@ -169,19 +170,19 @@ function applyCalendar(result: CalendarStats, preferredDate = '') {
 
 async function loadFootprints(id: number) {
   footprintsLoading.value = true
-  const cacheKey = `xtesla:cache:footprints:v1:${id}`
-  const cached = readCache<Footprints>(cacheKey)
-  if (cached) {
-    footprints.value = cached
-  }
   try {
-    const fresh = await api.footprints(id)
-    footprints.value = fresh
-    writeCache(cacheKey, fresh, FOOTPRINTS_CACHE_TTL)
+    await loadFootprintsData(id, {
+      isCancelled: () => footprintsCancelled,
+      onUpdate: (value) => {
+        footprints.value = value
+      },
+    })
   } catch {
     // 统计页不因足迹加载失败而阻塞
   } finally {
-    footprintsLoading.value = false
+    if (!footprintsCancelled) {
+      footprintsLoading.value = false
+    }
   }
 }
 
@@ -331,6 +332,9 @@ watch(
 
 onMounted(() => {
   void loadStats()
+})
+onBeforeUnmount(() => {
+  footprintsCancelled = true
 })
 </script>
 

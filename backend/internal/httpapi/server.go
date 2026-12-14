@@ -25,14 +25,18 @@ var (
 )
 
 type Server struct {
-	cfg          config.Config
-	store        *store.Store
-	sentry       *store.SentryReader
-	statusMQTT   *mqttstate.Reader
-	mux          *http.ServeMux
-	log          *slog.Logger
-	footprintsMu sync.Mutex
-	footprints   map[int]footprintsCacheEntry
+	cfg           config.Config
+	store         *store.Store
+	sentry        *store.SentryReader
+	statusMQTT    *mqttstate.Reader
+	mux           *http.ServeMux
+	log           *slog.Logger
+	footprintsMu  sync.Mutex
+	footprints    map[int]*footprintsCacheEntry
+	footprintJobs map[int]struct{}
+	batteryCache  *ttlCache[store.BatteryRangeHistory]
+	calendarCache *ttlCache[store.CalendarStats]
+	tracksCache   *ttlCache[store.TrackRange]
 }
 
 func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server {
@@ -48,9 +52,13 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger) *Server
 			10*time.Second,
 			time.Second,
 		),
-		mux:        http.NewServeMux(),
-		log:        logger,
-		footprints: make(map[int]footprintsCacheEntry),
+		mux:           http.NewServeMux(),
+		log:           logger,
+		footprints:    make(map[int]*footprintsCacheEntry),
+		footprintJobs: make(map[int]struct{}),
+		batteryCache:  newTTLCache[store.BatteryRangeHistory](32, 60*time.Second),
+		calendarCache: newTTLCache[store.CalendarStats](48, 60*time.Second),
+		tracksCache:   newTTLCache[store.TrackRange](32, 30*time.Second),
 	}
 	server.routes()
 	return server
@@ -70,13 +78,20 @@ func (s *Server) Handler() http.Handler {
 // background. The HTTP status handler can then always answer from cache
 // instead of blocking on a broker round-trip.
 func (s *Server) Start(ctx context.Context) {
+	if s.statusMQTT != nil {
+		warmCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		s.warmStatus(warmCtx)
+		cancel()
+	}
+
+	go func() {
+		s.warmFootprints(ctx)
+		s.warmSentry(ctx)
+	}()
+
 	if s.statusMQTT == nil {
 		return
 	}
-
-	warmCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	s.warmStatus(warmCtx)
-	cancel()
 
 	go func() {
 		ticker := time.NewTicker(15 * time.Second)
@@ -92,6 +107,27 @@ func (s *Server) Start(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+func (s *Server) warmFootprints(ctx context.Context) {
+	vehicles, err := s.store.ListVehicles(ctx)
+	if err != nil {
+		s.log.Debug("warm footprints", "error", err)
+		return
+	}
+	for _, vehicle := range vehicles {
+		if ctx.Err() != nil {
+			return
+		}
+		s.startFootprintsRefresh(vehicle.ID)
+	}
+}
+
+func (s *Server) warmSentry(ctx context.Context) {
+	if s.sentry == nil {
+		return
+	}
+	s.sentry.Warm(ctx)
 }
 
 func (s *Server) warmStatus(ctx context.Context) {

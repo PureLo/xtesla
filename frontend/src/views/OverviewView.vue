@@ -142,6 +142,7 @@ const historyPoints = computed<BatteryRangePoint[]>(() => {
   points.push({
     at: current.last_updated,
     battery_level: current.battery_level,
+    usable_battery_level: current.usable_battery_level,
     range_km: range,
   })
   return points
@@ -226,12 +227,15 @@ const vehicleStatusTags = computed<VehicleStatusTag[]>(() => {
 })
 const fullRangeKm = computed(() => {
   const range = status.value?.rated_range_km ?? status.value?.ideal_range_km
-  const level = status.value?.battery_level ?? status.value?.usable_battery_level
+  const level = status.value?.usable_battery_level ?? status.value?.battery_level
   if (range == null || level == null || range <= 0 || level <= 0) {
     return null
   }
   return (range / level) * 100
 })
+const displayedRangeKm = computed(
+  () => status.value?.rated_range_km ?? status.value?.ideal_range_km ?? null,
+)
 const tireSummaryLabel = computed(() => {
   const tpms = status.value?.tpms
   if (!tpms) {
@@ -443,7 +447,12 @@ async function loadSentryAlert() {
   }
   alertLoading.value = true
   try {
-    sentryAlert.value = await api.sentryAlert(vehicleID)
+    let alert = await api.sentryAlert(vehicleID)
+    for (let attempt = 0; alert.refreshing && !alert.available && attempt < 8; attempt++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 600))
+      alert = await api.sentryAlert(vehicleID)
+    }
+    sentryAlert.value = alert
   } catch {
     sentryAlert.value = null
   } finally {
@@ -645,18 +654,16 @@ onUnmounted(() => {
             >
               <div class="battery-orb-inner">
                 <strong>{{ status.battery_level ?? '--' }}<small>%</small></strong>
-                <span>{{ t('overview.battery') }}</span>
               </div>
             </div>
             <div class="range-block">
               <span class="range-label">{{ t('overview.displayedRange') }}</span>
-              <strong>{{ formatKm(status.rated_range_km, 0) }}</strong>
-              <span class="range-sub">
-                {{
-                  t('overview.usableBattery', {
-                    value: status.usable_battery_level ?? '--',
-                  })
-                }}
+              <span
+                class="range-value"
+                :aria-label="t('overview.displayedRange')"
+              >
+                <strong>{{ formatNumber(displayedRangeKm, 0) }}</strong>
+                <small>km</small>
               </span>
               <span
                 class="range-full"

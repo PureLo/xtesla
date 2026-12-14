@@ -46,21 +46,23 @@ type SentryEvent struct {
 }
 
 type SentryPage struct {
-	Available bool          `json:"available"`
-	Reason    string        `json:"reason,omitempty"`
-	Days      int           `json:"days"`
-	Summary   SentrySummary `json:"summary"`
-	Trend     []SentryDay   `json:"trend"`
-	Events    []SentryEvent `json:"events"`
-	Total     int           `json:"total"`
-	Limit     int           `json:"limit"`
-	Offset    int           `json:"offset"`
-	HasMore   bool          `json:"has_more"`
+	Available  bool          `json:"available"`
+	Reason     string        `json:"reason,omitempty"`
+	Refreshing bool          `json:"refreshing,omitempty"`
+	Days       int           `json:"days"`
+	Summary    SentrySummary `json:"summary"`
+	Trend      []SentryDay   `json:"trend"`
+	Events     []SentryEvent `json:"events"`
+	Total      int           `json:"total"`
+	Limit      int           `json:"limit"`
+	Offset     int           `json:"offset"`
+	HasMore    bool          `json:"has_more"`
 }
 
 type SentryAlert struct {
 	Available    bool       `json:"available"`
 	Reason       string     `json:"reason,omitempty"`
+	Refreshing   bool       `json:"refreshing,omitempty"`
 	EventCount   int        `json:"event_count"`
 	TriggerCount int        `json:"trigger_count"`
 	LatestAt     *time.Time `json:"latest_at"`
@@ -74,11 +76,14 @@ type sentryTrigger struct {
 }
 
 type SentryReader struct {
-	path        string
-	loc         *time.Location
-	cacheMu     sync.Mutex
-	cacheKey    string
-	cacheResult []sentryTrigger
+	path              string
+	loc               *time.Location
+	cacheMu           sync.Mutex
+	cacheKey          string
+	cacheResult       []sentryTrigger
+	cacheRefreshing   bool
+	cacheRetryAt      time.Time
+	cacheMissingTable bool
 }
 
 func NewSentryReader(path string, loc *time.Location) *SentryReader {
@@ -123,13 +128,14 @@ func (r *SentryReader) PageRange(
 		return unavailableSentryPage(page, reason), nil
 	}
 
-	triggers, err := r.readTriggers(ctx, path)
+	triggers, refreshing, err := r.readTriggers(ctx, path)
 	if errors.Is(err, errSentryTableMissing) {
 		return unavailableSentryPage(page, "哨兵记录表 sentry_logs 不存在"), nil
 	}
 	if err != nil {
 		return SentryPage{}, err
 	}
+	page.Refreshing = refreshing
 
 	now := time.Now().In(r.loc)
 	start, end, err := sentryTriggerRange(days, startDate, endDate, now, r.loc)
@@ -170,7 +176,7 @@ func (r *SentryReader) AlertAfter(ctx context.Context, after time.Time) (SentryA
 		return SentryAlert{Available: false, Reason: reason}, nil
 	}
 
-	triggers, err := r.readTriggers(ctx, path)
+	triggers, refreshing, err := r.readTriggers(ctx, path)
 	if errors.Is(err, errSentryTableMissing) {
 		return SentryAlert{
 			Available: false,
@@ -179,6 +185,13 @@ func (r *SentryReader) AlertAfter(ctx context.Context, after time.Time) (SentryA
 	}
 	if err != nil {
 		return SentryAlert{}, err
+	}
+	if refreshing && len(triggers) == 0 {
+		return SentryAlert{
+			Available:  false,
+			Reason:     "正在读取哨兵记录",
+			Refreshing: true,
+		}, nil
 	}
 
 	filtered := make([]sentryTrigger, 0, len(triggers))
@@ -190,6 +203,7 @@ func (r *SentryReader) AlertAfter(ctx context.Context, after time.Time) (SentryA
 	events := groupSentryTriggers(filtered)
 	alert := SentryAlert{
 		Available:    true,
+		Refreshing:   refreshing,
 		EventCount:   len(events),
 		TriggerCount: len(filtered),
 		LastDriveEnd: &after,
@@ -221,19 +235,112 @@ func unavailableSentryPage(page SentryPage, reason string) SentryPage {
 	return page
 }
 
-func (r *SentryReader) readTriggers(ctx context.Context, path string) ([]sentryTrigger, error) {
+func (r *SentryReader) readTriggers(
+	ctx context.Context,
+	path string,
+) ([]sentryTrigger, bool, error) {
 	cacheKey, err := sentryFileFingerprint(path)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
+
 	r.cacheMu.Lock()
-	if r.cacheKey == cacheKey && r.cacheResult != nil {
-		triggers := r.cacheResult
-		r.cacheMu.Unlock()
-		return triggers, nil
+	if r.cacheKey == cacheKey {
+		if r.cacheMissingTable {
+			r.cacheMu.Unlock()
+			return nil, false, errSentryTableMissing
+		}
+		if r.cacheResult != nil {
+			triggers := r.cacheResult
+			refreshing := r.cacheRefreshing
+			r.cacheMu.Unlock()
+			return triggers, refreshing, nil
+		}
 	}
+	hasCachedResult := r.cacheResult != nil
+	retryAt := r.cacheRetryAt
 	r.cacheMu.Unlock()
 
+	if !hasCachedResult && time.Now().Before(retryAt) {
+		return nil, true, nil
+	}
+	r.startRefresh(path, cacheKey)
+
+	r.cacheMu.Lock()
+	triggers := r.cacheResult
+	refreshing := r.cacheRefreshing
+	missingTable := r.cacheMissingTable && r.cacheKey == cacheKey
+	r.cacheMu.Unlock()
+	if missingTable {
+		return nil, refreshing, errSentryTableMissing
+	}
+	return triggers, refreshing, nil
+}
+
+// Warm performs a bounded refresh for startup preheating. Callers should run it
+// outside the HTTP request path.
+func (r *SentryReader) Warm(ctx context.Context) {
+	path, _ := r.databasePath()
+	if path == "" {
+		return
+	}
+	cacheKey, err := sentryFileFingerprint(path)
+	if err != nil {
+		return
+	}
+	r.cacheMu.Lock()
+	if r.cacheRefreshing {
+		r.cacheMu.Unlock()
+		return
+	}
+	r.cacheRefreshing = true
+	r.cacheMu.Unlock()
+	r.refreshNow(ctx, path, cacheKey)
+}
+
+func (r *SentryReader) startRefresh(path, cacheKey string) {
+	r.cacheMu.Lock()
+	if r.cacheRefreshing || time.Now().Before(r.cacheRetryAt) {
+		r.cacheMu.Unlock()
+		return
+	}
+	r.cacheRefreshing = true
+	r.cacheMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		r.refreshNow(ctx, path, cacheKey)
+	}()
+}
+
+func (r *SentryReader) refreshNow(ctx context.Context, path, cacheKey string) {
+	triggers, err := r.loadTriggers(ctx, path)
+
+	r.cacheMu.Lock()
+	defer r.cacheMu.Unlock()
+	r.cacheRefreshing = false
+	if errors.Is(err, errSentryTableMissing) {
+		r.cacheKey = cacheKey
+		r.cacheResult = []sentryTrigger{}
+		r.cacheMissingTable = true
+		r.cacheRetryAt = time.Time{}
+		return
+	}
+	if err != nil {
+		r.cacheRetryAt = time.Now().Add(30 * time.Second)
+		return
+	}
+	r.cacheKey = cacheKey
+	r.cacheResult = triggers
+	r.cacheMissingTable = false
+	r.cacheRetryAt = time.Time{}
+}
+
+func (r *SentryReader) loadTriggers(
+	ctx context.Context,
+	path string,
+) ([]sentryTrigger, error) {
 	tempDir, err := os.MkdirTemp("", "xtesla-sentry-")
 	if err != nil {
 		return nil, fmt.Errorf("create sentry temp dir: %w", err)
@@ -287,11 +394,6 @@ func (r *SentryReader) readTriggers(ctx context.Context, path string) ([]sentryT
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate sentry logs: %w", err)
 	}
-
-	r.cacheMu.Lock()
-	r.cacheKey = cacheKey
-	r.cacheResult = triggers
-	r.cacheMu.Unlock()
 	return triggers, nil
 }
 

@@ -404,6 +404,7 @@ h2 {
 .battery-orb strong {
   color: var(--battery-color, #fff);
   font-size: 30px;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: -0.04em;
   transition: color 0.3s ease;
@@ -414,38 +415,45 @@ h2 {
   font-size: 12px;
 }
 
-.battery-orb span {
-  margin-top: 4px;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 10px;
-}
-
 .range-block {
   display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
   flex-direction: column;
+  gap: 2px;
 }
 
 .range-label {
   color: rgba(255, 255, 255, 0.55);
   font-size: 11px;
+  line-height: 1.2;
 }
 
-.range-block strong {
-  margin: 2px 0 3px;
+.range-value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.range-value strong {
   font-size: 27px;
-  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.045em;
 }
 
-.range-sub {
-  color: rgba(255, 255, 255, 0.5);
+.range-value small {
+  color: rgba(255, 255, 255, 0.55);
   font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
 }
 
 .range-full {
-  margin-top: 3px;
   color: rgba(255, 255, 255, 0.72);
   font-size: 11px;
   font-weight: 600;
+  line-height: 1.25;
 }
 
 .hero-status {
@@ -680,22 +688,19 @@ h2 {
   font-size: 22px;
 }
 
-.overview-view .battery-orb span {
-  margin-top: 2px;
-  font-size: 9px;
-}
-
 .overview-view .range-label,
-.overview-view .range-sub,
 .overview-view .range-full {
-  font-size: 9px;
+  font-size: 10.5px;
   white-space: nowrap;
 }
 
-.overview-view .range-block strong {
-  margin: 0 0 2px;
-  font-size: 20px;
+.overview-view .range-value strong {
+  font-size: 24px;
   white-space: nowrap;
+}
+
+.overview-view .range-value small {
+  font-size: 10.5px;
 }
 
 .overview-view .range-block {
@@ -917,18 +922,17 @@ h2 {
     font-size: 19px;
   }
 
-  .overview-view .battery-orb span {
-    font-size: 8px;
-  }
-
   .overview-view .range-label,
-  .overview-view .range-sub,
   .overview-view .range-full {
-    font-size: 8.5px;
+    font-size: 9.5px;
   }
 
-  .overview-view .range-block strong {
-    font-size: 18px;
+  .overview-view .range-value strong {
+    font-size: 21px;
+  }
+
+  .overview-view .range-value small {
+    font-size: 9.5px;
   }
 
   .overview-view .hero-tire-summary {
@@ -1030,18 +1034,17 @@ h2 {
     font-size: 24px;
   }
 
-  .overview-view .battery-orb span {
-    font-size: 9.5px;
-  }
-
   .overview-view .range-label,
-  .overview-view .range-sub,
   .overview-view .range-full {
-    font-size: 9.5px;
+    font-size: 10.5px;
   }
 
-  .overview-view .range-block strong {
-    font-size: 24px;
+  .overview-view .range-value strong {
+    font-size: 26px;
+  }
+
+  .overview-view .range-value small {
+    font-size: 10.5px;
   }
 
   .overview-view .hero-tire-summary {
@@ -1121,18 +1124,17 @@ h2 {
     font-size: 26px;
   }
 
-  .overview-view .battery-orb span {
-    font-size: 10px;
-  }
-
   .overview-view .range-label,
-  .overview-view .range-sub,
   .overview-view .range-full {
-    font-size: 10.5px;
+    font-size: 11px;
   }
 
-  .overview-view .range-block strong {
-    font-size: 26px;
+  .overview-view .range-value strong {
+    font-size: 28px;
+  }
+
+  .overview-view .range-value small {
+    font-size: 11px;
   }
 
   .overview-view .hero-quick-stats small {

@@ -31,6 +31,7 @@ import { loadPrimaryVehicle } from '../vehicles'
 const PAGE_SIZE = 30
 const SENTRY_PAGE_CACHE_TTL = 60 * 1000
 const SENTRY_PAGE_STALE_TTL = 10 * 60 * 1000
+const MAX_SENTRY_REFRESH_POLLS = 12
 const customRange = defaultCustomRange()
 
 const initialLoading = ref(true)
@@ -211,6 +212,10 @@ function eventTimeLabel(event: SentryEvent): string {
   )}`
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
 async function loadSentry(reset: boolean, initial = false) {
   if (!vehicleID) {
     return
@@ -256,14 +261,48 @@ async function loadSentry(reset: boolean, initial = false) {
       return
     }
     if (reset || !sentry.value) {
-      sentry.value = result
-      if (reset) {
+      if (!result.refreshing || !sentry.value) {
+        sentry.value = result
+      }
+      if (reset && !result.refreshing) {
         writeCache(key, result, SENTRY_PAGE_CACHE_TTL)
       }
     } else {
       sentry.value.events.push(...result.events)
       sentry.value.has_more = result.has_more
       sentry.value.total = result.total
+    }
+    if ((initial || reset) && result.refreshing) {
+      let current = result
+      for (
+        let attempt = 0;
+        current.refreshing && attempt < MAX_SENTRY_REFRESH_POLLS;
+        attempt++
+      ) {
+        await wait(600)
+        if (version !== requestVersion) {
+          return
+        }
+        try {
+          current = await api.sentry(
+            vehicleID,
+            sentryDays.value,
+            PAGE_SIZE,
+            offset,
+            range?.start,
+            range?.end,
+          )
+        } catch {
+          break
+        }
+        if (current.events.length > 0 || !current.refreshing || !sentry.value) {
+          sentry.value = current
+          writeCache(key, current, SENTRY_PAGE_CACHE_TTL)
+        }
+        if (!current.refreshing) {
+          break
+        }
+      }
     }
   } catch (loadError) {
     if (version === requestVersion) {

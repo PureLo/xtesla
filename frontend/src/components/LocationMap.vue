@@ -15,6 +15,7 @@ const CHARGE_COLOR = '#be8a32'
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 const DISTRICT_CACHE_TTL = 7 * 24 * 60 * 60 * 1000
 const DISTRICT_CACHE_PREFIX = 'xtesla:cache:district:v2:'
+const DISTRICT_MAX_PENDING_POLLS = 10
 
 interface MapPoint {
   lat: number
@@ -484,22 +485,36 @@ async function cityDistrictBoundaries(cityName: string): Promise<number[][][]> {
     }
   }
   let boundaries: number[][][] = []
-  try {
-    const response = await fetch(
-      `${API_BASE}/api/geocode/district?name=${encodeURIComponent(cityName)}`,
-    )
-    if (response.ok) {
+  for (let attempt = 0; attempt <= DISTRICT_MAX_PENDING_POLLS; attempt++) {
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/geocode/district?name=${encodeURIComponent(cityName)}`,
+      )
+      if (!response.ok) {
+        break
+      }
       const payload = (await response.json()) as {
         boundaries?: number[][][]
+        pending?: boolean
+        retry_after_ms?: number
       }
       if (Array.isArray(payload.boundaries)) {
         boundaries = payload.boundaries.filter(
           (ring) => Array.isArray(ring) && ring.length >= 3,
         )
       }
+      if (boundaries.length > 0 || !payload.pending) {
+        break
+      }
+      const delay = Math.min(
+        1500,
+        Math.max(300, payload.retry_after_ms ?? 600),
+      )
+      await new Promise((resolve) => window.setTimeout(resolve, delay))
+    } catch {
+      // Keep city markers visible when the boundary service is unavailable.
+      break
     }
-  } catch {
-    // Keep city markers visible when the boundary service is unavailable.
   }
   if (boundaries.length > 0) {
     districtBoundaryCache.set(cityName, boundaries)

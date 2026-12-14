@@ -31,7 +31,8 @@ func (s *Store) ListVehicles(ctx context.Context) ([]Vehicle, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT `+vehicleColumns+`
 		FROM cars
-		ORDER BY display_priority, id`)
+		ORDER BY display_priority, id
+		LIMIT 100`)
 	if err != nil {
 		return nil, err
 	}

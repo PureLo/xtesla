@@ -14,11 +14,14 @@ import (
 )
 
 const (
-	amapDistrictURL   = "https://restapi.amap.com/v3/config/district"
-	districtCacheTTL  = 7 * 24 * time.Hour
-	districtCacheSize = 100
-	districtTolerance = 0.0015
-	districtMinGap    = 350 * time.Millisecond
+	amapDistrictURL      = "https://restapi.amap.com/v3/config/district"
+	districtCacheTTL     = 7 * 24 * time.Hour
+	districtStaleTTL     = 30 * 24 * time.Hour
+	districtFailureTTL   = 30 * time.Second
+	districtCacheSize    = 100
+	districtTolerance    = 0.0015
+	districtMinGap       = 350 * time.Millisecond
+	districtRetryAfterMS = 400
 )
 
 type districtBoundary struct {
@@ -28,8 +31,10 @@ type districtBoundary struct {
 }
 
 type districtCacheEntry struct {
-	boundary  districtBoundary
-	expiresAt time.Time
+	boundary   districtBoundary
+	expiresAt  time.Time
+	staleUntil time.Time
+	retryAt    time.Time
 }
 
 type amapDistrictResponse struct {
@@ -86,35 +91,26 @@ func (s *Server) handleDistrict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
-
-	boundary, err := s.resolveDistrict(ctx, name)
-	if err != nil {
-		s.log.Error("amap district request", "error", err)
-		writeEmptyDistrict(w, name)
+	now := time.Now()
+	boundary, fresh, hasBoundary, retryAt := getCachedDistrict(name)
+	if hasBoundary {
+		if !fresh && (retryAt.IsZero() || !now.Before(retryAt)) {
+			s.startDistrictRefresh(name)
+		}
+		writeDistrictResponse(w, name, boundary, !fresh, false, time.Time{})
 		return
 	}
-	if len(boundary.Boundaries) == 0 {
-		writeEmptyDistrict(w, name)
-		return
+	if retryAt.IsZero() || !now.Before(retryAt) {
+		s.startDistrictRefresh(name)
 	}
-	if boundary.Name == "" {
-		boundary.Name = name
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":    true,
-		"name":       boundary.Name,
-		"adcode":     boundary.Adcode,
-		"boundaries": boundary.Boundaries,
-	})
+	writeDistrictResponse(w, name, districtBoundary{}, false, true, retryAt)
 }
 
 func (s *Server) resolveDistrict(
 	ctx context.Context,
 	name string,
 ) (districtBoundary, error) {
-	if cached, ok := getCachedDistrict(name); ok {
+	if cached, _, ok, _ := getCachedDistrict(name); ok {
 		return cached, nil
 	}
 
@@ -131,6 +127,65 @@ func (s *Server) resolveDistrict(
 	boundary, err := s.fetchDistrictBoundary(ctx, name)
 	finishDistrictFlight(name, flight, boundary, err)
 	return boundary, err
+}
+
+func (s *Server) startDistrictRefresh(name string) {
+	if strings.TrimSpace(s.cfg.AmapWebKey) == "" {
+		return
+	}
+	flight, leader := beginDistrictFlight(name)
+	if !leader {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		boundary, err := s.fetchDistrictBoundary(ctx, name)
+		if err != nil {
+			s.log.Warn("amap district refresh", "error", err)
+			setDistrictFailure(name)
+		}
+		finishDistrictFlight(name, flight, boundary, err)
+	}()
+}
+
+func writeDistrictResponse(
+	w http.ResponseWriter,
+	name string,
+	boundary districtBoundary,
+	stale bool,
+	pending bool,
+	retryAt time.Time,
+) {
+	if boundary.Name == "" {
+		boundary.Name = name
+	}
+	boundaries := boundary.Boundaries
+	if boundaries == nil {
+		boundaries = [][][2]float64{}
+	}
+	response := map[string]any{
+		"enabled":    true,
+		"name":       boundary.Name,
+		"adcode":     boundary.Adcode,
+		"boundaries": boundaries,
+	}
+	if stale {
+		response["stale"] = true
+	}
+	if pending {
+		response["pending"] = true
+	}
+	if !retryAt.IsZero() {
+		retryAfter := time.Until(retryAt)
+		if retryAfter < 0 {
+			retryAfter = 0
+		}
+		response["retry_after_ms"] = int(retryAfter.Milliseconds())
+	} else if pending {
+		response["retry_after_ms"] = districtRetryAfterMS
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) fetchDistrictBoundary(
@@ -162,6 +217,7 @@ func (s *Server) fetchDistrictBoundary(
 	}
 
 	if requestErr != nil {
+		setDistrictFailure(name)
 		return districtBoundary{}, requestErr
 	}
 	if payload.Status != "1" || len(payload.Districts) == 0 {
@@ -169,11 +225,13 @@ func (s *Server) fetchDistrictBoundary(
 			"infocode", payload.Infocode,
 			"info", payload.Info,
 		)
+		setDistrictFailure(name)
 		return districtBoundary{}, nil
 	}
 
 	district, ok := selectAmapDistrict(payload.Districts, name)
 	if !ok {
+		setDistrictFailure(name)
 		return districtBoundary{}, nil
 	}
 	boundary := districtBoundary{
@@ -186,6 +244,8 @@ func (s *Server) fetchDistrictBoundary(
 	}
 	if len(boundary.Boundaries) > 0 {
 		setCachedDistrict(name, boundary)
+	} else {
+		setDistrictFailure(name)
 	}
 	return boundary, nil
 }
@@ -444,19 +504,28 @@ func pointSegmentDistanceSquared(
 	return deltaX*deltaX + deltaY*deltaY
 }
 
-func getCachedDistrict(name string) (districtBoundary, bool) {
+func getCachedDistrict(
+	name string,
+) (districtBoundary, bool, bool, time.Time) {
 	districtCache.Lock()
 	defer districtCache.Unlock()
 	key := strings.TrimSpace(name)
 	entry, ok := districtCache.entries[key]
 	if !ok {
-		return districtBoundary{}, false
+		return districtBoundary{}, false, false, time.Time{}
 	}
-	if !time.Now().Before(entry.expiresAt) {
-		delete(districtCache.entries, key)
-		return districtBoundary{}, false
+	now := time.Now()
+	if now.Before(entry.expiresAt) {
+		return entry.boundary, true, true, time.Time{}
 	}
-	return entry.boundary, true
+	if len(entry.boundary.Boundaries) > 0 && now.Before(entry.staleUntil) {
+		return entry.boundary, false, true, entry.retryAt
+	}
+	if now.Before(entry.retryAt) {
+		return districtBoundary{}, false, false, entry.retryAt
+	}
+	delete(districtCache.entries, key)
+	return districtBoundary{}, false, false, time.Time{}
 }
 
 func setCachedDistrict(name string, boundary districtBoundary) {
@@ -477,7 +546,39 @@ func setCachedDistrict(name string, boundary districtBoundary) {
 		}
 	}
 	districtCache.entries[strings.TrimSpace(name)] = districtCacheEntry{
-		boundary:  boundary,
-		expiresAt: time.Now().Add(districtCacheTTL),
+		boundary:   boundary,
+		expiresAt:  time.Now().Add(districtCacheTTL),
+		staleUntil: time.Now().Add(districtStaleTTL),
+	}
+}
+
+func setDistrictFailure(name string) {
+	districtCache.Lock()
+	defer districtCache.Unlock()
+	key := strings.TrimSpace(name)
+	now := time.Now()
+	entry, ok := districtCache.entries[key]
+	if ok && len(entry.boundary.Boundaries) > 0 {
+		entry.retryAt = now.Add(districtFailureTTL)
+		districtCache.entries[key] = entry
+		return
+	}
+	if len(districtCache.entries) >= districtCacheSize {
+		for cacheKey, entry := range districtCache.entries {
+			if !now.Before(entry.staleUntil) {
+				delete(districtCache.entries, cacheKey)
+			}
+		}
+		if len(districtCache.entries) >= districtCacheSize {
+			for cacheKey := range districtCache.entries {
+				delete(districtCache.entries, cacheKey)
+				break
+			}
+		}
+	}
+	districtCache.entries[key] = districtCacheEntry{
+		expiresAt:  now,
+		staleUntil: now,
+		retryAt:    now.Add(districtFailureTTL),
 	}
 }

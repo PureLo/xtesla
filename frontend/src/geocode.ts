@@ -5,6 +5,7 @@ import { wgs84ToGcj02 } from './utils/geo'
 const MAX_CACHE_ENTRIES = 500
 const MAX_CONCURRENT = 4
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const MAX_PENDING_POLLS = 12
 
 interface CachedAddress {
   address: string
@@ -88,6 +89,10 @@ function runLimited<T>(task: () => Promise<T>): Promise<T> {
   })
 }
 
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
 async function reverseGeocode(
   latitude: number,
   longitude: number,
@@ -107,28 +112,42 @@ async function reverseGeocode(
       throw new Error(t('error.geocodeDisabled'))
     }
     const point = wgs84ToGcj02(latitude, longitude)
-    const response = await fetch(
-      `/api/geocode/reverse?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`,
-    )
-    if (!response.ok) {
-      throw new Error(t('error.geocodeFailed'))
-    }
-    const payload = (await response.json()) as {
+    type ReversePayload = {
       enabled?: boolean
       address?: string
       name?: string
+      pending?: boolean
+      stale?: boolean
+      retry_after_ms?: number
     }
-    if (payload.enabled === false) {
-      disabled = true
-      throw new Error(t('error.geocodeDisabled'))
+    for (let attempt = 0; attempt <= MAX_PENDING_POLLS; attempt++) {
+      const response = await fetch(
+        `/api/geocode/reverse?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`,
+      )
+      if (!response.ok) {
+        throw new Error(t('error.geocodeFailed'))
+      }
+      const payload = (await response.json()) as ReversePayload
+      if (payload.enabled === false) {
+        disabled = true
+        throw new Error(t('error.geocodeDisabled'))
+      }
+      const name = payload.address?.trim()
+      if (name && name !== '[]') {
+        const place = payload.name?.trim() || ''
+        setCached(key, name, place)
+        return { address: name, name: place }
+      }
+      if (!payload.pending || attempt === MAX_PENDING_POLLS) {
+        break
+      }
+      const delay = Math.min(
+        1500,
+        Math.max(300, payload.retry_after_ms ?? 600),
+      )
+      await wait(delay)
     }
-    const name = payload.address?.trim()
-    if (!name || name === '[]') {
-      throw new Error(t('error.geocodeNoAddress'))
-    }
-    const place = payload.name?.trim() || ''
-    setCached(key, name, place)
-    return { address: name, name: place }
+    throw new Error(t('error.geocodeNoAddress'))
   }).finally(() => {
     inFlight.delete(key)
   })

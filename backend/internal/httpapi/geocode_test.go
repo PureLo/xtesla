@@ -71,8 +71,9 @@ func TestGeocodeCacheTTL(t *testing.T) {
 		District: "测试区",
 	})
 
-	result, ok := cache.get("0.000000,0.000000")
+	result, fresh, ok, _ := cache.lookup("0.000000,0.000000")
 	if !ok ||
+		!fresh ||
 		result.Address != "测试地址" ||
 		result.Name != "测试地点" ||
 		result.Province != "测试省" ||
@@ -90,11 +91,12 @@ func TestGeocodeCacheTTL(t *testing.T) {
 			Address: "过期地址",
 			Name:    "过期地点",
 		},
-		expiresAt: time.Now().Add(-time.Second),
+		expiresAt:  time.Now().Add(-time.Second),
+		staleUntil: time.Now().Add(-time.Second),
 	}
 	cache.mu.Unlock()
 
-	if _, ok := cache.get("0.000000,0.000000"); ok {
+	if _, _, ok, _ := cache.lookup("0.000000,0.000000"); ok {
 		t.Fatal("expired cache entry should miss")
 	}
 }

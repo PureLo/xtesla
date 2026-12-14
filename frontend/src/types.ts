@@ -91,6 +91,8 @@ export interface DrivePoint {
 export interface DriveDetail {
   drive: DriveSummary
   points: DrivePoint[]
+  total_points?: number
+  downsampled?: boolean
 }
 
 export interface ChargeSummary {
@@ -130,6 +132,8 @@ export interface ChargePoint {
 export interface ChargeDetail {
   charge: ChargeSummary
   points: ChargePoint[]
+  total_points?: number
+  downsampled?: boolean
 }
 
 export interface ChargePage {
@@ -164,6 +168,7 @@ export interface ChargeMap {
 export interface SentryAlert {
   available: boolean
   reason?: string
+  refreshing?: boolean
   event_count: number
   trigger_count: number
   latest_at: string | null
@@ -173,6 +178,7 @@ export interface SentryAlert {
 export interface BatteryRangePoint {
   at: string
   battery_level: number | null
+  usable_battery_level?: number | null
   range_km: number | null
 }
 
@@ -232,6 +238,10 @@ export interface FootprintSummary {
 export interface Footprints {
   summary: FootprintSummary
   provinces: FootprintProvince[]
+  refreshing?: boolean
+  stale?: boolean
+  updated_at?: string | null
+  retry_after_ms?: number
 }
 
 export interface DrivePage {
@@ -324,6 +334,7 @@ export interface SentryEvent {
 export interface SentryPage {
   available: boolean
   reason?: string
+  refreshing?: boolean
   days: number
   summary: SentrySummary
   trend: SentryDay[]

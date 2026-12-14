@@ -378,19 +378,24 @@ func (s *Store) ChargeByID(ctx context.Context, chargeID int) (ChargeDetail, err
 		return ChargeDetail{}, err
 	}
 
-	points, err := s.chargePoints(ctx, chargeID, 360)
+	points, totalPoints, err := s.chargePoints(ctx, chargeID, 360)
 	if err != nil {
 		return ChargeDetail{}, err
 	}
 
-	return ChargeDetail{Charge: charge, Points: points}, nil
+	return ChargeDetail{
+		Charge:      charge,
+		Points:      points,
+		TotalPoints: totalPoints,
+		Downsampled: totalPoints > len(points),
+	}, nil
 }
 
 func (s *Store) chargePoints(
 	ctx context.Context,
 	chargeID int,
 	maxPoints int,
-) ([]ChargePoint, error) {
+) ([]ChargePoint, int, error) {
 	if maxPoints < 1 {
 		maxPoints = 360
 	}
@@ -409,8 +414,8 @@ func (s *Store) chargePoints(
 				c.charger_voltage,
 				c.charger_actual_current,
 				c.charger_phases,
-				row_number() OVER (ORDER BY c.date) AS rn,
-				count(*) OVER () AS total
+					count(*) OVER () AS total_points,
+					row_number() OVER (ORDER BY c.date) AS rn
 			FROM charges c
 			WHERE c.charging_process_id = $1
 		)
@@ -422,23 +427,25 @@ func (s *Store) chargePoints(
 			charger_power,
 			charger_voltage,
 			charger_actual_current,
-			charger_phases
+				charger_phases,
+				total_points
 		FROM sampled
 		WHERE
-			total <= $2
+				total_points <= $2
 			OR rn = 1
-			OR rn = total
-			OR (rn - 1) % greatest(ceil(total::numeric / $2)::int, 1) = 0
+				OR rn = total_points
+				OR (rn - 1) % greatest(ceil(total_points::numeric / $2)::int, 1) = 0
 		ORDER BY date`,
 		chargeID,
 		maxPoints,
 	)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
 
 	points := make([]ChargePoint, 0, maxPoints)
+	totalPoints := 0
 	for rows.Next() {
 		var (
 			point   ChargePoint
@@ -457,8 +464,9 @@ func (s *Store) chargePoints(
 			&voltage,
 			&current,
 			&phases,
+			&totalPoints,
 		); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		point.At = normalizeTime(at)
 		point.PowerKW = power
@@ -468,7 +476,7 @@ func (s *Store) chargePoints(
 		points = append(points, point)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return points, nil
+	return points, totalPoints, rows.Err()
 }

@@ -18,6 +18,9 @@ const (
 	amapReverseGeocodeURL = "https://restapi.amap.com/v3/geocode/regeo"
 	geocodeCacheLimit     = 2000
 	geocodeCacheTTL       = 24 * time.Hour
+	geocodeStaleTTL       = 7 * 24 * time.Hour
+	geocodeFailureTTL     = 30 * time.Second
+	geocodeRetryAfterMS   = 400
 )
 
 type reverseGeocodeResult struct {
@@ -29,8 +32,10 @@ type reverseGeocodeResult struct {
 }
 
 type geocodeCacheEntry struct {
-	result    reverseGeocodeResult
-	expiresAt time.Time
+	result     reverseGeocodeResult
+	expiresAt  time.Time
+	staleUntil time.Time
+	retryAt    time.Time
 }
 
 type geocodeCache struct {
@@ -42,18 +47,27 @@ var reverseGeocodeCache = &geocodeCache{
 	entries: make(map[string]geocodeCacheEntry),
 }
 
-func (c *geocodeCache) get(key string) (reverseGeocodeResult, bool) {
+func (c *geocodeCache) lookup(
+	key string,
+) (reverseGeocodeResult, bool, bool, time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry, ok := c.entries[key]
 	if !ok {
-		return reverseGeocodeResult{}, false
+		return reverseGeocodeResult{}, false, false, time.Time{}
 	}
-	if !time.Now().Before(entry.expiresAt) {
-		delete(c.entries, key)
-		return reverseGeocodeResult{}, false
+	now := time.Now()
+	if now.Before(entry.expiresAt) {
+		return entry.result, true, true, time.Time{}
 	}
-	return entry.result, true
+	if entry.result.Address != "" && now.Before(entry.staleUntil) {
+		return entry.result, false, true, entry.retryAt
+	}
+	if now.Before(entry.retryAt) {
+		return reverseGeocodeResult{}, false, false, entry.retryAt
+	}
+	delete(c.entries, key)
+	return reverseGeocodeResult{}, false, false, time.Time{}
 }
 
 func (c *geocodeCache) set(key string, result reverseGeocodeResult) {
@@ -74,9 +88,69 @@ func (c *geocodeCache) set(key string, result reverseGeocodeResult) {
 		}
 	}
 	c.entries[key] = geocodeCacheEntry{
-		result:    result,
-		expiresAt: time.Now().Add(geocodeCacheTTL),
+		result:     result,
+		expiresAt:  time.Now().Add(geocodeCacheTTL),
+		staleUntil: time.Now().Add(geocodeStaleTTL),
 	}
+}
+
+func (c *geocodeCache) setFailure(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	entry, ok := c.entries[key]
+	if ok && entry.result.Address != "" {
+		entry.retryAt = now.Add(geocodeFailureTTL)
+		c.entries[key] = entry
+		return
+	}
+	if len(c.entries) >= geocodeCacheLimit {
+		for cacheKey, entry := range c.entries {
+			if !now.Before(entry.staleUntil) {
+				delete(c.entries, cacheKey)
+			}
+		}
+		if len(c.entries) >= geocodeCacheLimit {
+			for cacheKey := range c.entries {
+				delete(c.entries, cacheKey)
+				break
+			}
+		}
+	}
+	c.entries[key] = geocodeCacheEntry{
+		expiresAt:  now,
+		staleUntil: now,
+		retryAt:    now.Add(geocodeFailureTTL),
+	}
+}
+
+type geocodeFlight struct {
+	done chan struct{}
+}
+
+var geocodeFlights = struct {
+	sync.Mutex
+	entries map[string]*geocodeFlight
+}{
+	entries: make(map[string]*geocodeFlight),
+}
+
+func beginGeocodeFlight(key string) (*geocodeFlight, bool) {
+	geocodeFlights.Lock()
+	defer geocodeFlights.Unlock()
+	if flight, ok := geocodeFlights.entries[key]; ok {
+		return flight, false
+	}
+	flight := &geocodeFlight{done: make(chan struct{})}
+	geocodeFlights.entries[key] = flight
+	return flight, true
+}
+
+func finishGeocodeFlight(key string, flight *geocodeFlight) {
+	geocodeFlights.Lock()
+	defer geocodeFlights.Unlock()
+	delete(geocodeFlights.entries, key)
+	close(flight.done)
 }
 
 type amapAOI struct {
@@ -137,22 +211,66 @@ func (s *Server) handleReverseGeocode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	result, err := s.reverseGeocode(ctx, longitude, latitude)
-	if err != nil {
-		s.log.Warn("amap reverse geocode failed", "error", err)
-		writeJSON(w, http.StatusOK, map[string]any{"enabled": true, "address": ""})
+	location := geocodeLocation(longitude, latitude)
+	result, fresh, hasResult, retryAt := reverseGeocodeCache.lookup(location)
+	if hasResult {
+		if !fresh && (retryAt.IsZero() || !time.Now().Before(retryAt)) {
+			s.startReverseGeocodeRefresh(location, longitude, latitude)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"enabled":  true,
+			"address":  result.Address,
+			"name":     result.Name,
+			"province": result.Province,
+			"city":     result.City,
+			"district": result.District,
+			"stale":    !fresh,
+		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":  true,
-		"address":  result.Address,
-		"name":     result.Name,
-		"province": result.Province,
-		"city":     result.City,
-		"district": result.District,
-	})
+
+	now := time.Now()
+	if retryAt.IsZero() || !now.Before(retryAt) {
+		s.startReverseGeocodeRefresh(location, longitude, latitude)
+	}
+	response := map[string]any{
+		"enabled": true,
+		"address": "",
+		"pending": true,
+	}
+	if now.Before(retryAt) {
+		response["retry_after_ms"] = int(retryAt.Sub(now).Milliseconds())
+	} else {
+		response["retry_after_ms"] = geocodeRetryAfterMS
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func geocodeLocation(longitude, latitude float64) string {
+	return fmt.Sprintf("%.6f,%.6f", longitude, latitude)
+}
+
+func (s *Server) startReverseGeocodeRefresh(
+	location string,
+	longitude,
+	latitude float64,
+) {
+	if strings.TrimSpace(s.cfg.AmapWebKey) == "" {
+		return
+	}
+	flight, leader := beginGeocodeFlight(location)
+	if !leader {
+		return
+	}
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := s.fetchReverseGeocode(ctx, location, longitude, latitude); err != nil {
+			reverseGeocodeCache.setFailure(location)
+		}
+		finishGeocodeFlight(location, flight)
+	}()
 }
 
 func (s *Server) reverseGeocode(
@@ -160,11 +278,49 @@ func (s *Server) reverseGeocode(
 	longitude,
 	latitude float64,
 ) (reverseGeocodeResult, error) {
-	location := fmt.Sprintf("%.6f,%.6f", longitude, latitude)
-	if cached, ok := reverseGeocodeCache.get(location); ok {
-		return cached, nil
+	location := geocodeLocation(longitude, latitude)
+	result, fresh, hasResult, retryAt := reverseGeocodeCache.lookup(location)
+	if hasResult {
+		if !fresh && (retryAt.IsZero() || !time.Now().Before(retryAt)) {
+			s.startReverseGeocodeRefresh(location, longitude, latitude)
+		}
+		return result, nil
+	}
+	if !retryAt.IsZero() && time.Now().Before(retryAt) {
+		return reverseGeocodeResult{}, fmt.Errorf("reverse geocode retry pending")
 	}
 
+	flight, leader := beginGeocodeFlight(location)
+	if !leader {
+		select {
+		case <-flight.done:
+		case <-ctx.Done():
+			return reverseGeocodeResult{}, ctx.Err()
+		}
+	} else {
+		result, err := s.fetchReverseGeocode(ctx, location, longitude, latitude)
+		if err != nil {
+			reverseGeocodeCache.setFailure(location)
+		}
+		finishGeocodeFlight(location, flight)
+		if err != nil {
+			return reverseGeocodeResult{}, err
+		}
+		return result, nil
+	}
+
+	if result, _, hasResult, _ := reverseGeocodeCache.lookup(location); hasResult {
+		return result, nil
+	}
+	return reverseGeocodeResult{}, fmt.Errorf("reverse geocode unavailable")
+}
+
+func (s *Server) fetchReverseGeocode(
+	ctx context.Context,
+	location string,
+	longitude,
+	latitude float64,
+) (reverseGeocodeResult, error) {
 	query := url.Values{}
 	query.Set("key", s.cfg.AmapWebKey)
 	query.Set("location", location)
