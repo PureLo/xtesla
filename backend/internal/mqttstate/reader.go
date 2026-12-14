@@ -43,9 +43,10 @@ type Reader struct {
 	ttl      time.Duration
 	timeout  time.Duration
 
-	mu    sync.Mutex
-	cache map[int]cacheEntry
-	now   func() time.Time
+	mu         sync.Mutex
+	cache      map[int]cacheEntry
+	refreshing map[int]bool
+	now        func() time.Time
 }
 
 func New(host, port, username, password string, ttl, timeout time.Duration) *Reader {
@@ -64,13 +65,14 @@ func New(host, port, username, password string, ttl, timeout time.Duration) *Rea
 		timeout = time.Second
 	}
 	return &Reader{
-		addr:     net.JoinHostPort(host, port),
-		username: username,
-		password: password,
-		ttl:      ttl,
-		timeout:  timeout,
-		cache:    make(map[int]cacheEntry),
-		now:      time.Now,
+		addr:       net.JoinHostPort(host, port),
+		username:   username,
+		password:   password,
+		ttl:        ttl,
+		timeout:    timeout,
+		cache:      make(map[int]cacheEntry),
+		refreshing: make(map[int]bool),
+		now:        time.Now,
 	}
 }
 
@@ -81,16 +83,21 @@ func (r *Reader) Snapshot(ctx context.Context, carID int) (Snapshot, error) {
 	now := r.now()
 	r.mu.Lock()
 	cached, ok := r.cache[carID]
+	if ok && now.Sub(cached.at) >= r.ttl {
+		r.refreshAsyncLocked(carID)
+	}
 	r.mu.Unlock()
-	if ok && now.Sub(cached.at) < r.ttl {
+	if ok {
 		return cached.snapshot, nil
 	}
 
 	snapshot, err := r.read(ctx, carID)
 	if err != nil {
-		if ok {
-			return cached.snapshot, nil
+		r.mu.Lock()
+		if current, exists := r.cache[carID]; !exists || current.at.Before(now) {
+			r.cache[carID] = cacheEntry{snapshot: Snapshot{}, at: now}
 		}
+		r.mu.Unlock()
 		return Snapshot{}, err
 	}
 
@@ -98,6 +105,49 @@ func (r *Reader) Snapshot(ctx context.Context, carID int) (Snapshot, error) {
 	r.cache[carID] = cacheEntry{snapshot: snapshot, at: now}
 	r.mu.Unlock()
 	return snapshot, nil
+}
+
+// Refresh synchronously updates the cached MQTT state. It is intended for
+// startup warmup and background polling so request paths can avoid broker
+// latency.
+func (r *Reader) Refresh(ctx context.Context, carID int) error {
+	if r == nil {
+		return nil
+	}
+	snapshot, err := r.read(ctx, carID)
+	if err != nil {
+		r.mu.Lock()
+		if _, ok := r.cache[carID]; !ok {
+			r.cache[carID] = cacheEntry{snapshot: Snapshot{}, at: r.now()}
+		}
+		r.mu.Unlock()
+		return err
+	}
+	r.mu.Lock()
+	r.cache[carID] = cacheEntry{snapshot: snapshot, at: r.now()}
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *Reader) refreshAsyncLocked(carID int) {
+	if r.refreshing[carID] {
+		return
+	}
+	r.refreshing[carID] = true
+	go func() {
+		defer func() {
+			r.mu.Lock()
+			delete(r.refreshing, carID)
+			r.mu.Unlock()
+		}()
+		snapshot, err := r.read(context.Background(), carID)
+		if err != nil {
+			return
+		}
+		r.mu.Lock()
+		r.cache[carID] = cacheEntry{snapshot: snapshot, at: r.now()}
+		r.mu.Unlock()
+	}()
 }
 
 func (r *Reader) read(ctx context.Context, carID int) (Snapshot, error) {

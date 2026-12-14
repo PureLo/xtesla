@@ -1,8 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import ChargesView from './views/ChargesView.vue'
-import DrivesView from './views/DrivesView.vue'
 import OverviewView from './views/OverviewView.vue'
-import StatsView from './views/StatsView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -20,7 +17,7 @@ const router = createRouter({
     {
       path: '/drives',
       name: 'drives',
-      component: DrivesView,
+      component: () => import('./views/DrivesView.vue'),
       meta: { titleKey: 'page.drives' },
     },
     {
@@ -32,7 +29,7 @@ const router = createRouter({
     {
       path: '/charges',
       name: 'charges',
-      component: ChargesView,
+      component: () => import('./views/ChargesView.vue'),
       meta: { titleKey: 'page.charges' },
     },
     {
@@ -50,7 +47,7 @@ const router = createRouter({
     {
       path: '/stats',
       name: 'stats',
-      component: StatsView,
+      component: () => import('./views/StatsView.vue'),
       meta: { titleKey: 'page.stats' },
     },
     {

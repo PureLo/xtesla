@@ -99,6 +99,47 @@ func TestSnapshotUsesCache(t *testing.T) {
 	}
 }
 
+func TestSnapshotServesStaleCacheWithoutBlocking(t *testing.T) {
+	reader := New("127.0.0.1", "1", "", "", time.Millisecond, 50*time.Millisecond)
+	sentry := true
+	reader.cache[7] = cacheEntry{
+		snapshot: Snapshot{SentryMode: &sentry},
+		at:       time.Now().Add(-time.Minute),
+	}
+
+	started := time.Now()
+	snapshot, err := reader.Snapshot(context.Background(), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 25*time.Millisecond {
+		t.Fatalf("stale snapshot took %s, want immediate return", elapsed)
+	}
+	if snapshot.SentryMode == nil || !*snapshot.SentryMode {
+		t.Fatalf("expected stale sentry mode true, got %#v", snapshot.SentryMode)
+	}
+}
+
+func TestSnapshotCachesBrokerFailure(t *testing.T) {
+	reader := New("127.0.0.1", "1", "", "", time.Minute, 20*time.Millisecond)
+
+	if _, err := reader.Snapshot(context.Background(), 3); err == nil {
+		t.Fatal("expected first snapshot to report broker failure")
+	}
+
+	started := time.Now()
+	snapshot, err := reader.Snapshot(context.Background(), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 10*time.Millisecond {
+		t.Fatalf("cached failure took %s, want immediate return", elapsed)
+	}
+	if snapshot.SentryMode != nil || snapshot.ClimateOn != nil {
+		t.Fatalf("expected empty cached snapshot, got %#v", snapshot)
+	}
+}
+
 func TestParseBool(t *testing.T) {
 	for value, expected := range map[string]bool{
 		"true":  true,

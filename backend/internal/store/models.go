@@ -88,6 +88,11 @@ type DrivePoint struct {
 	PowerKW      *int      `json:"power_kw"`
 }
 
+type TrackPoint struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
 type DriveDetail struct {
 	Drive  DriveSummary `json:"drive"`
 	Points []DrivePoint `json:"points"`
@@ -182,7 +187,7 @@ type TrackSegment struct {
 	EndDate     *time.Time   `json:"end_date"`
 	DistanceKM  *float64     `json:"distance_km"`
 	DurationMin *int         `json:"duration_min"`
-	Points      []DrivePoint `json:"points"`
+	Points      []TrackPoint `json:"points"`
 }
 
 type TrackRange struct {

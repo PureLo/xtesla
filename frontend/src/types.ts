@@ -191,7 +191,12 @@ export interface TrackSegment {
   end_date: string | null
   distance_km: number | null
   duration_min: number | null
-  points: DrivePoint[]
+  points: TrackPoint[]
+}
+
+export interface TrackPoint {
+  latitude: number
+  longitude: number
 }
 
 export interface TrackRange {

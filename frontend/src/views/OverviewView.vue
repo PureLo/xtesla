@@ -11,6 +11,7 @@ import { api } from '../api'
 import ListSkeleton from '../components/ListSkeleton.vue'
 import { enrichDriveAddresses } from '../geocode'
 import { t } from '../i18n'
+import { useNearViewport } from '../nearViewport'
 import { defaultCustomRange } from '../range'
 import { usePageLoading } from '../refresh'
 import type {
@@ -63,6 +64,8 @@ const recentDrives = ref<DriveSummary[]>([])
 const batteryHistory = ref<BatteryRangeHistory | null>(null)
 const sentryAlert = ref<SentryAlert | null>(null)
 const historyRange = defaultCustomRange(7)
+const { target: energyCard, visible: energyVisible } = useNearViewport()
+const { target: locationCard, visible: locationVisible } = useNearViewport()
 let vehicleID: number | null = null
 let timer: number | undefined
 
@@ -820,7 +823,7 @@ onUnmounted(() => {
         <span class="chevron" aria-hidden="true">›</span>
       </RouterLink>
 
-      <article class="card energy-card">
+      <article ref="energyCard" class="card energy-card">
         <div class="section-head">
           <h2>{{ t('overview.energyRange') }}</h2>
           <span>{{ t('overview.last7BatteryRange') }}</span>
@@ -831,12 +834,17 @@ onUnmounted(() => {
           aria-hidden="true"
         ></span>
         <div v-else-if="historyPoints.length > 1" class="async-reveal">
-          <Suspense>
+          <Suspense v-if="energyVisible">
             <BatteryRangeChart :points="historyPoints" />
             <template #fallback>
               <span class="skeleton energy-chart-skeleton"></span>
             </template>
           </Suspense>
+          <span
+            v-else
+            class="skeleton energy-chart-skeleton"
+            aria-hidden="true"
+          ></span>
         </div>
         <p v-else class="empty-text">
           {{ historyError || t('overview.noBatteryRange') }}
@@ -847,14 +855,14 @@ onUnmounted(() => {
         {{ error || statusError }}
       </p>
 
-      <article class="card location-card">
+      <article ref="locationCard" class="card location-card">
         <div class="section-head">
           <h2>{{ t('overview.location') }}</h2>
           <a v-if="mapURL" :href="mapURL" target="_blank" rel="noreferrer">
             {{ t('common.mapOpen') }}
           </a>
         </div>
-        <Suspense v-if="hasLocation">
+        <Suspense v-if="hasLocation && locationVisible">
           <LocationMap
             :lat="status.latitude"
             :lng="status.longitude"
@@ -865,6 +873,11 @@ onUnmounted(() => {
             <span class="skeleton location-map-skeleton"></span>
           </template>
         </Suspense>
+        <span
+          v-else-if="hasLocation"
+          class="skeleton location-map-skeleton"
+          aria-hidden="true"
+        ></span>
         <p v-else class="empty-text">{{ t('overview.noLocation') }}</p>
         <p v-if="hasLocation" class="coordinate">
           {{ status.latitude?.toFixed(6) }}, {{ status.longitude?.toFixed(6) }}

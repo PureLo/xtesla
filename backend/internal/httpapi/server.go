@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"log/slog"
 	"net"
 	"net/http"
@@ -59,10 +60,54 @@ func (s *Server) Handler() http.Handler {
 	return s.recoverer(
 		s.logRequests(
 			s.securityHeaders(
-				s.requireAllowedHost(s.gzipAPI(s.mux)),
+				s.requireAllowedHost(s.gzipResponses(s.mux)),
 			),
 		),
 	)
+}
+
+// Start warms the MQTT state cache before serving and keeps it fresh in the
+// background. The HTTP status handler can then always answer from cache
+// instead of blocking on a broker round-trip.
+func (s *Server) Start(ctx context.Context) {
+	if s.statusMQTT == nil {
+		return
+	}
+
+	warmCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	s.warmStatus(warmCtx)
+	cancel()
+
+	go func() {
+		ticker := time.NewTicker(15 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				warmCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+				s.warmStatus(warmCtx)
+				cancel()
+			}
+		}
+	}()
+}
+
+func (s *Server) warmStatus(ctx context.Context) {
+	vehicles, err := s.store.ListVehicles(ctx)
+	if err != nil {
+		s.log.Debug("warm vehicle status", "error", err)
+		return
+	}
+	for _, vehicle := range vehicles {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := s.statusMQTT.Refresh(ctx, vehicle.ID); err != nil {
+			s.log.Debug("mqtt status warmup unavailable", "car_id", vehicle.ID, "error", err)
+		}
+	}
 }
 
 func (s *Server) routes() {

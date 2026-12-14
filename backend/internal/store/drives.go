@@ -219,12 +219,8 @@ func (s *Store) Tracks(
 				d.end_date,
 				d.distance,
 				d.duration_min,
-				p.date AS at,
 				p.latitude::float8 AS latitude,
 				p.longitude::float8 AS longitude,
-				p.speed,
-				p.battery_level,
-				p.power,
 				row_number() OVER (PARTITION BY d.id ORDER BY p.date) AS rn,
 				count(*) OVER (PARTITION BY d.id) AS total
 			FROM range_drives d
@@ -236,19 +232,15 @@ func (s *Store) Tracks(
 			end_date,
 			distance,
 			duration_min,
-			at,
 			latitude,
-			longitude,
-			speed,
-			battery_level,
-			power
+			longitude
 		FROM sampled
 		WHERE
 			total <= $5
 			OR rn = 1
 			OR rn = total
 			OR (rn - 1) % GREATEST(ceil(total::numeric / $5)::int, 1) = 0
-		ORDER BY start_date DESC, drive_id DESC, at`,
+		ORDER BY start_date DESC, drive_id DESC, rn`,
 		carID,
 		start.UTC(),
 		end.AddDate(0, 0, 1).UTC(),
@@ -269,12 +261,8 @@ func (s *Store) Tracks(
 			endDate     *time.Time
 			distance    *float64
 			durationMin *int
-			at          time.Time
 			latitude    float64
 			longitude   float64
-			speed       *int
-			battery     *int
-			power       *int
 		)
 		if err := rows.Scan(
 			&driveID,
@@ -282,12 +270,8 @@ func (s *Store) Tracks(
 			&endDate,
 			&distance,
 			&durationMin,
-			&at,
 			&latitude,
 			&longitude,
-			&speed,
-			&battery,
-			&power,
 		); err != nil {
 			return TrackRange{}, err
 		}
@@ -302,16 +286,12 @@ func (s *Store) Tracks(
 				EndDate:     normalizeTimePtr(endDate),
 				DistanceKM:  distance,
 				DurationMin: durationMin,
-				Points:      make([]DrivePoint, 0, maxPointsPerDrive+1),
+				Points:      make([]TrackPoint, 0, maxPointsPerDrive+1),
 			})
 		}
-		tracks[index].Points = append(tracks[index].Points, DrivePoint{
-			At:           normalizeTime(at),
-			Latitude:     latitude,
-			Longitude:    longitude,
-			SpeedKMH:     speed,
-			BatteryLevel: battery,
-			PowerKW:      power,
+		tracks[index].Points = append(tracks[index].Points, TrackPoint{
+			Latitude:  latitude,
+			Longitude: longitude,
 		})
 	}
 	if err := rows.Err(); err != nil {
