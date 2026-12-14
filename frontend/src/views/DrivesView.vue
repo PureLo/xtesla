@@ -15,7 +15,7 @@ import RangeStats from '../components/RangeStats.vue'
 import RangeStatsSkeleton from '../components/RangeStatsSkeleton.vue'
 import RangeTabs from '../components/RangeTabs.vue'
 import ViewModeSwitch from '../components/ViewModeSwitch.vue'
-import { groupShortDrives } from '../driveMerge'
+import { driveGroupLink, groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
 import { t, unitLabel } from '../i18n'
 import {
@@ -509,7 +509,7 @@ onMounted(() => {
         >
         <RouterLink
           class="drive-card-hit"
-          :to="`/drives/${group.start.id}`"
+          :to="driveGroupLink(group)"
         >
           <div class="drive-head">
             <div class="drive-copy">

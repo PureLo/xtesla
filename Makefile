@@ -1,4 +1,4 @@
-.PHONY: build-local up up-build down down-build logs logs-build config config-build test build
+.PHONY: build-local up up-build down down-build logs logs-build config config-build test build check-sensitive
 
 COMPOSE = docker compose -f docker-compose.yml
 COMPOSE_BUILD = $(COMPOSE) -f docker-compose.build.yml
@@ -38,3 +38,6 @@ test:
 build:
 	cd frontend && npm run build
 	cd backend && go build ./...
+
+check-sensitive:
+	./scripts/check-sensitive.sh

@@ -55,7 +55,7 @@ TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP
 - 车辆驻车 / 行驶 / 充电与在线 / 休眠 / 离线状态
 - 行程、充电、哨兵页统一默认近 7 天，并支持今天、7 天、30 天和自定义日期区间筛选；三页使用同一套四指标统计卡片
 - 行程记录每页加载 20 条，可继续加载；同时显示筛选范围内的行程数、里程、时长和活跃天数
-- 行程列表按展示层合并短行程：相邻间隔不超过 10 分钟，且任一段距离小于 0.5km 或时长小于 3 分钟；原始行程入口保留
+- 行程列表按展示层合并相邻行程：间隔不超过 3 分钟，或间隔不超过 10 分钟且任一段距离小于 0.5km 或时长小于 3 分钟；原始行程入口保留
 - 行程页固定展示地图，绘制当前筛选范围内的轨迹
 - 最近行程直接跳转详情，起终点地址直接标注
 - 行程详情：地图轨迹、速度与电量曲线
@@ -78,6 +78,9 @@ TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`。xtesla 会拒绝局域网 IP
 ├── frontend/                           Vue 移动端
 ├── db/readonly.sql                     只读数据库角色初始化
 ├── docs/screenshots/                   使用合成演示数据的产品截图
+├── scripts/check-sensitive.sh          提交前敏感数据扫描
+├── .githooks/pre-commit                启用后的 Git 提交检查
+├── AGENTS.md                           项目与敏感数据规则
 ├── Dockerfile                          全量多阶段构建
 ├── Dockerfile.runtime                  预编译产物运行镜像
 ├── Dockerfile.runtime.dockerignore     预编译运行镜像的构建上下文规则
@@ -528,8 +531,8 @@ GET  /api/geocode/district?name=成都市
 - 当前驻车/行驶/充电状态来自未结束的 `drives` 与 `charging_processes` 记录，在线状态来自 `states`；空调与哨兵状态优先读取 TeslaMate MQTT retained 主题，电池预热、除霜和风扇来自最新一条 `positions`。车辆离线时不再展示陈旧的空调/风扇状态，风扇仅在空调开启时展示。未在充电时页面只显示“未充电”，不会推断为“未插枪”，因为数据库没有充电枪连接字段。
 - 车辆页的近 24 小时状态条按时间顺序合并 `drives` 与 `charging_processes` 区间，重叠部分不会重复计时，未被行程或充电占用的时间归为驻车；接口支持 `hours=1..72`，默认 24 小时。
 - TeslaMate 的地址来自其反向地理编码结果，存储在 `addresses` 表。
-- 应用不会修改或删除 TeslaMate 的短距离、短时长行程；只在行程列表和当天行程中折叠展示，日历与汇总统计仍基于原始 `drives` 记录。
-- 短行程合并规则：相邻行程间隔不超过 10 分钟，且任一段距离 `<0.5km` 或时长 `<3min`；合并卡片保留每段原始行程详情入口。
+- 应用不会修改或删除 TeslaMate 的行程记录；只在行程列表和当天行程中折叠展示相邻行程，日历与汇总统计仍基于原始 `drives` 记录。
+- 行程合并规则：相邻行程间隔不超过 3 分钟，或间隔不超过 10 分钟且任一段距离 `<0.5km` 或时长 `<3min`；合并卡片打开完整合并详情，卡片和详情中都保留每段原始行程入口。
 - 行程起终点缺失地址时，前端会请求后端的高德反向地理编码：列表优先显示简短的 AOI 地名，没有 AOI 时自动去掉省、市、区县和街道前缀；完整地址保留在悬停提示中。未配置 `AMAP_WEB_SERVICE_KEY` 或反查失败时显示经纬度。
 - 车辆页的续航曲线来自 TeslaMate 的 `positions` 表，与充电会话无关：曲线只展示实际剩余续航，续航优先使用额定续航，缺失时回退理想续航；所选范围最多抽稀为 600 个点。车辆页默认展示近 7 天，悬浮提示显示实际剩余续航 km。
 - 充电记录来自 TeslaMate 的 `charging_processes` 和 `charges` 表，会话汇总来自 `charging_processes`。单次详情最多返回约 360 个 `charges` 简化采样点。
@@ -551,6 +554,7 @@ GET  /api/geocode/district?name=成都市
 
 ## 安全边界
 
+- 敏感数据规则定义在 `AGENTS.md`，适用于每次对话和每次提交。提交前运行 `./scripts/check-sensitive.sh`；首次使用可执行 `git config core.hooksPath .githooks` 启用仓库自带的提交检查。
 - xtesla 没有内置登录鉴权，任何能通过允许 Host 访问端口的人都可以读取车辆数据。
 - xtesla 会拒绝 Host 不是 localhost、`*.ts.net` 或 Tailscale IP 的请求；该过滤不能替代防火墙或 Tailscale ACL。
 - TeslaMate 和 Grafana 默认只绑定 `127.0.0.1`，且没有 xtesla 的 Host 过滤。不要把 `4000`、`3000`、`8088` 直接暴露到公网。

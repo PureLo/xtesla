@@ -5,7 +5,7 @@ import { api } from '../api'
 import { readCache, readCacheStale, writeCache } from '../cache'
 import FootprintsSummary from '../components/FootprintsSummary.vue'
 import MonthCalendar from '../components/MonthCalendar.vue'
-import { groupShortDrives } from '../driveMerge'
+import { driveGroupLink, groupShortDrives } from '../driveMerge'
 import { enrichDriveAddresses } from '../geocode'
 import { t, unitLabel } from '../i18n'
 import type {
@@ -730,7 +730,7 @@ onMounted(() => {
                   v-for="group in dayDriveGroups"
                   :key="group.key"
                   class="day-drive-item"
-                  :to="`/drives/${group.start.id}`"
+                  :to="driveGroupLink(group)"
                 >
                   <span class="day-drive-top">
                     <b>

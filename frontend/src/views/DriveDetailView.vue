@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
@@ -8,7 +8,7 @@ import LocationMap from '../components/LocationMap.vue'
 import { enrichDriveAddresses } from '../geocode'
 import { t, unitLabel } from '../i18n'
 import { usePageLoading } from '../refresh'
-import type { DriveDetail } from '../types'
+import type { DriveDetail, DriveSummary } from '../types'
 import {
   averageSpeed,
   driveEndDetail,
@@ -26,8 +26,25 @@ const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
 const detail = ref<DriveDetail | null>(null)
+const segments = ref<DriveSummary[]>([])
 const DRIVE_DETAIL_CACHE_TTL = 10 * 60 * 1000
 const DRIVE_DETAIL_STALE_TTL = 2 * 60 * 60 * 1000
+let loadVersion = 0
+
+const groupIDs = computed(() => {
+  const raw = route.query.group
+  if (typeof raw !== 'string') {
+    return []
+  }
+  const ids = raw.split(',').map((value) => Number(value.trim()))
+  if (
+    ids.length < 2 ||
+    ids.some((id) => !Number.isInteger(id) || id <= 0)
+  ) {
+    return []
+  }
+  return [...new Set(ids)].slice(0, 20)
+})
 
 const avgSpeed = computed(() =>
   detail.value ? averageSpeed(detail.value.drive) : null,
@@ -53,7 +70,92 @@ const mapLng = computed(
   () => detail.value?.drive.start_longitude ?? startPoint.value?.longitude ?? null,
 )
 
+function sortDetails(details: DriveDetail[]): DriveDetail[] {
+  return [...details].sort(
+    (left, right) =>
+      Date.parse(left.drive.start_date) - Date.parse(right.drive.start_date) ||
+      left.drive.id - right.drive.id,
+  )
+}
+
+function mergeDetails(details: DriveDetail[]): DriveDetail {
+  const sorted = sortDetails(details)
+  const first = sorted[0].drive
+  const last = sorted[sorted.length - 1].drive
+  let distance: number | null = null
+  let duration: number | null = null
+  let speedMax: number | null = null
+
+  for (const item of sorted) {
+    const drive = item.drive
+    if (drive.distance_km != null) {
+      distance = (distance ?? 0) + drive.distance_km
+    }
+    if (drive.duration_min != null) {
+      duration = (duration ?? 0) + drive.duration_min
+    }
+    if (drive.speed_max_kmh != null) {
+      speedMax =
+        speedMax == null
+          ? drive.speed_max_kmh
+          : Math.max(speedMax, drive.speed_max_kmh)
+    }
+  }
+
+  const points = sorted
+    .flatMap((item) => item.points)
+    .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
+
+  return {
+    drive: {
+      ...first,
+      end_date: last.end_date,
+      distance_km: distance,
+      duration_min: duration,
+      speed_max_kmh: speedMax,
+      end_address: last.end_address,
+      end_place: last.end_place,
+      end_latitude: last.end_latitude,
+      end_longitude: last.end_longitude,
+    },
+    points,
+  }
+}
+
+function applyDetails(details: DriveDetail[], version: number) {
+  const sorted = sortDetails(details)
+  segments.value = sorted.map((item) => item.drive)
+  detail.value = mergeDetails(sorted)
+  void enrichDriveAddresses(segments.value).then(() => {
+    if (version === loadVersion) {
+      detail.value = mergeDetails(sorted)
+    }
+  })
+}
+
+function cacheKey(driveID: number): string {
+  return `xtesla:cache:drive:v2:${driveID}`
+}
+
+async function fetchDriveDetail(driveID: number): Promise<DriveDetail> {
+  const cached = readCacheStale<DriveDetail>(
+    cacheKey(driveID),
+    DRIVE_DETAIL_STALE_TTL,
+  )
+  try {
+    const fresh = await api.drive(driveID)
+    writeCache(cacheKey(driveID), fresh, DRIVE_DETAIL_CACHE_TTL)
+    return fresh
+  } catch (loadError) {
+    if (cached) {
+      return cached
+    }
+    throw loadError
+  }
+}
+
 async function loadDrive() {
+  const version = ++loadVersion
   refreshing.value = true
   const driveID = Number(route.params.id)
   if (!Number.isInteger(driveID) || driveID <= 0) {
@@ -63,31 +165,45 @@ async function loadDrive() {
     return
   }
   error.value = ''
-  const key = `xtesla:cache:drive:v2:${driveID}`
-  const cached = readCacheStale<DriveDetail>(
-    key,
-    DRIVE_DETAIL_STALE_TTL,
+  const ids = groupIDs.value.length > 1 ? groupIDs.value : [driveID]
+  const cached = ids.map((id) =>
+    readCacheStale<DriveDetail>(cacheKey(id), DRIVE_DETAIL_STALE_TTL),
   )
-  if (cached) {
-    detail.value = cached
+  if (cached.every((item) => item != null)) {
+    applyDetails(cached as DriveDetail[], version)
     loading.value = false
+  } else {
+    loading.value = true
+    detail.value = null
+    segments.value = []
   }
   try {
-    const fresh = await api.drive(driveID)
-    detail.value = fresh
-    writeCache(key, fresh, DRIVE_DETAIL_CACHE_TTL)
-    void enrichDriveAddresses([detail.value.drive])
+    const fresh = await Promise.all(ids.map((id) => fetchDriveDetail(id)))
+    if (version !== loadVersion) {
+      return
+    }
+    applyDetails(fresh, version)
   } catch (loadError) {
-    error.value =
-      loadError instanceof Error ? loadError.message : t('error.loadFailed')
+    if (version === loadVersion && !detail.value) {
+      error.value =
+        loadError instanceof Error ? loadError.message : t('error.loadFailed')
+    }
   } finally {
-    loading.value = false
-    refreshing.value = false
+    if (version === loadVersion) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
 }
 
 usePageLoading(computed(() => loading.value || refreshing.value))
-onMounted(loadDrive)
+watch(
+  () => [route.params.id, route.query.group],
+  () => {
+    void loadDrive()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -180,6 +296,27 @@ onMounted(loadDrive)
             >
               {{ driveEndDetail(detail.drive) }}
             </p>
+          </div>
+        </div>
+
+        <div
+          v-if="segments.length > 1"
+          class="drive-merge-meta detail-merge-meta"
+        >
+          <span>
+            {{ t('drives.merged', { count: segments.length }) }} ·
+            {{ t('drives.mergedByRule') }}
+          </span>
+          <div class="drive-merge-raw">
+            <RouterLink
+              v-for="segment in segments"
+              :key="segment.id"
+              :to="`/drives/${segment.id}`"
+              :aria-label="t('drives.view', { id: segment.id })"
+              :title="t('drives.view', { id: segment.id })"
+            >
+              #{{ segment.id }}
+            </RouterLink>
           </div>
         </div>
       </article>
