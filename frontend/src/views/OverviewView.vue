@@ -68,6 +68,7 @@ const { target: energyCard, visible: energyVisible } = useNearViewport()
 const { target: locationCard, visible: locationVisible } = useNearViewport()
 let vehicleID: number | null = null
 let timer: number | undefined
+let alertRequestVersion = 0
 
 interface VehicleStatusTag {
   key: string
@@ -102,6 +103,8 @@ interface TireReading {
 }
 
 const TIRE_LOW_BAR = 2.5
+const SENTRY_ALERT_POLL_MS = 600
+const MAX_SENTRY_ALERT_POLLS = 12
 
 const battery = computed(() => status.value?.battery_level ?? 0)
 const sentryAlertEvents = computed(() => sentryAlert.value?.event_count ?? 0)
@@ -445,18 +448,40 @@ async function loadSentryAlert() {
   if (!vehicleID) {
     return
   }
+  const version = ++alertRequestVersion
   alertLoading.value = true
   try {
     let alert = await api.sentryAlert(vehicleID)
-    for (let attempt = 0; alert.refreshing && !alert.available && attempt < 8; attempt++) {
-      await new Promise((resolve) => window.setTimeout(resolve, 600))
+    if (version !== alertRequestVersion) {
+      return
+    }
+    if (alert.available && alert.event_count > 0) {
+      sentryAlert.value = alert
+    }
+    for (
+      let attempt = 0;
+      alert.refreshing && attempt < MAX_SENTRY_ALERT_POLLS;
+      attempt++
+    ) {
+      await new Promise((resolve) =>
+        window.setTimeout(resolve, SENTRY_ALERT_POLL_MS),
+      )
+      if (version !== alertRequestVersion) {
+        return
+      }
       alert = await api.sentryAlert(vehicleID)
     }
-    sentryAlert.value = alert
+    if (version === alertRequestVersion) {
+      sentryAlert.value = alert
+    }
   } catch {
-    sentryAlert.value = null
+    if (version === alertRequestVersion && !sentryAlert.value) {
+      sentryAlert.value = null
+    }
   } finally {
-    alertLoading.value = false
+    if (version === alertRequestVersion) {
+      alertLoading.value = false
+    }
   }
 }
 
@@ -520,6 +545,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  alertRequestVersion++
   if (timer) {
     window.clearInterval(timer)
   }

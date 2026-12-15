@@ -82,9 +82,9 @@ function formatMonth(value: string): string {
             :key="index"
             class="footprint-metric"
           >
-            <span class="skeleton skeleton-line stats-footprints-skeleton-label"></span>
-            <span class="skeleton skeleton-line stats-footprints-skeleton-value"></span>
-            <span class="skeleton skeleton-line stats-footprints-skeleton-foot"></span>
+            <span class="skeleton skeleton-line stats-footprints-skeleton-label footprint-metric-label"></span>
+            <span class="skeleton skeleton-line stats-footprints-skeleton-value footprint-metric-value"></span>
+            <span class="skeleton skeleton-line stats-footprints-skeleton-foot footprint-metric-foot"></span>
           </div>
         </div>
         <div class="stats-footprints-map-block" aria-hidden="true">
@@ -96,17 +96,17 @@ function formatMonth(value: string): string {
       <template v-else-if="footprints">
         <div class="stats-footprints-metrics async-reveal">
           <div class="footprint-metric">
-            <span>{{ t('footprints.totalDistance') }}</span>
-            <strong>
+            <span class="footprint-metric-label">{{ t('footprints.totalDistanceShort') }}</span>
+            <strong class="footprint-metric-value">
               {{ formatNumber(footprints.summary.distance_km, 0) }}
               <small>km</small>
             </strong>
-            <small>{{ rangeLabel }}</small>
+            <small class="footprint-metric-foot">{{ rangeLabel }}</small>
           </div>
           <div class="footprint-metric">
-            <span>{{ t('footprints.tripHistory') }}</span>
-            <strong>{{ footprints.summary.total_drives }}</strong>
-            <small>
+            <span class="footprint-metric-label">{{ t('footprints.tripHistoryShort') }}</span>
+            <strong class="footprint-metric-value">{{ footprints.summary.total_drives }}</strong>
+            <small class="footprint-metric-foot">
               {{
                 t('footprints.avgPerTrip', {
                   distance: formatKm(averageTripKm, 0),
@@ -115,14 +115,14 @@ function formatMonth(value: string): string {
             </small>
           </div>
           <div class="footprint-metric">
-            <span>{{ t('footprints.provinces') }}</span>
-            <strong>{{ footprints.summary.province_count }}</strong>
-            <small>{{ t('footprints.basedOnTrips') }}</small>
+            <span class="footprint-metric-label">{{ t('footprints.provinces') }}</span>
+            <strong class="footprint-metric-value">{{ footprints.summary.province_count }}</strong>
+            <small class="footprint-metric-foot">{{ t('footprints.basedOnTrips') }}</small>
           </div>
           <div class="footprint-metric">
-            <span>{{ t('footprints.cities') }}</span>
-            <strong>{{ footprints.summary.city_count }}</strong>
-            <small>{{ t('footprints.unique') }}</small>
+            <span class="footprint-metric-label">{{ t('footprints.cities') }}</span>
+            <strong class="footprint-metric-value">{{ footprints.summary.city_count }}</strong>
+            <small class="footprint-metric-foot">{{ t('footprints.unique') }}</small>
           </div>
         </div>
 
@@ -166,7 +166,7 @@ function formatMonth(value: string): string {
 
 .stats-footprints-card {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 8px 10px;
   overflow: hidden;
   padding: 11px 12px 12px;
@@ -219,72 +219,76 @@ function formatMonth(value: string): string {
   min-width: 0;
   grid-column: 2;
   grid-row: 2;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
 }
 
 .footprint-metric {
-  display: flex;
+  display: grid;
   min-width: 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 2px;
-  padding: 5px 7px;
-}
-
-.footprint-metric:nth-child(odd) {
-  padding-left: 0;
-  border-left: 0;
-}
-
-.footprint-metric:nth-child(even) {
-  padding-right: 0;
-  border-left: 1px solid var(--line);
-}
-
-.footprint-metric:nth-child(n + 3) {
+  grid-template-areas:
+    "label value"
+    "label foot";
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 1px 8px;
+  padding: 3px 0;
   border-top: 1px solid var(--line);
 }
 
-.footprint-metric > span,
-.footprint-metric > small,
-.footprint-metric strong {
+.footprint-metric:first-child {
+  border-top: 0;
+}
+
+.footprint-metric-label,
+.footprint-metric-foot,
+.footprint-metric-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.footprint-metric > span {
+.footprint-metric-label {
+  grid-area: label;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
+  line-height: 1.2;
 }
 
-.footprint-metric strong {
+.footprint-metric-value {
+  grid-area: value;
+  justify-self: start;
   color: var(--text);
-  font-size: 15px;
+  font-size: 17px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
 }
 
-.footprint-metric:first-child strong {
+.footprint-metric:first-child .footprint-metric-value {
   color: var(--footprint-accent);
-  font-size: 16px;
 }
 
-.footprint-metric strong small {
+.footprint-metric-value small {
   margin-left: 1px;
   color: var(--muted);
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 700;
   letter-spacing: 0;
 }
 
-.footprint-metric > small {
+.footprint-metric-foot {
+  grid-area: foot;
+  justify-self: start;
   color: var(--muted-2);
-  font-size: 7.5px;
+  font-size: 8px;
   font-weight: 500;
+  line-height: 1.2;
 }
 
 .stats-footprints-map-block {
@@ -379,12 +383,21 @@ function formatMonth(value: string): string {
     grid-column: 1;
     grid-row: 3;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    border-left: 0;
     padding-top: 7px;
+    padding-left: 0;
     border-top: 1px solid var(--line);
   }
 
   .footprint-metric {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
     padding: 0 6px;
+    border-top: 0;
   }
 
   .footprint-metric:nth-child(odd) {
@@ -408,6 +421,13 @@ function formatMonth(value: string): string {
   .footprint-metric:nth-child(n + 3) {
     border-top: 0;
   }
+
+  .footprint-metric-label,
+  .footprint-metric-value,
+  .footprint-metric-foot {
+    grid-area: auto;
+    justify-self: auto;
+  }
 }
 
 @media (min-width: 640px) {
@@ -421,6 +441,37 @@ function formatMonth(value: string): string {
 
   .stats-footprints-map-skeleton {
     height: 190px;
+  }
+
+  .stats-footprints-metrics {
+    padding-left: 14px;
+  }
+
+  .footprint-metric {
+    grid-template-areas: "label value foot";
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-content: center;
+    align-items: baseline;
+    gap: 0 12px;
+    padding: 4px 0;
+  }
+
+  .footprint-metric-label {
+    font-size: 10.5px;
+  }
+
+  .footprint-metric-value {
+    font-size: 20px;
+  }
+
+  .footprint-metric-value small {
+    font-size: 9px;
+  }
+
+  .footprint-metric-foot {
+    align-self: center;
+    justify-self: end;
+    font-size: 9px;
   }
 }
 </style>
