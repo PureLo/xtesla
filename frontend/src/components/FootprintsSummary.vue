@@ -166,7 +166,7 @@ function formatMonth(value: string): string {
 
 .stats-footprints-card {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
   gap: 8px 10px;
   overflow: hidden;
   padding: 11px 12px 12px;
@@ -364,6 +364,28 @@ function formatMonth(value: string): string {
   margin-bottom: 5px;
 }
 
+@media (min-width: 360px) and (max-width: 389px) {
+  .stats-footprints-metrics {
+    padding-left: 8px;
+  }
+
+  .footprint-metric {
+    column-gap: 6px;
+  }
+
+  .footprint-metric-label {
+    font-size: 9px;
+  }
+
+  .footprint-metric-value {
+    font-size: 16.5px;
+  }
+
+  .footprint-metric-value small {
+    font-size: 7.5px;
+  }
+}
+
 @media (max-width: 359px) {
   .stats-footprints-card {
     grid-template-columns: minmax(0, 1fr);
@@ -444,7 +466,7 @@ function formatMonth(value: string): string {
   }
 
   .stats-footprints-metrics {
-    padding-left: 14px;
+    padding-left: 12px;
   }
 
   .footprint-metric {
@@ -452,7 +474,7 @@ function formatMonth(value: string): string {
     grid-template-columns: auto auto minmax(0, 1fr);
     align-content: center;
     align-items: baseline;
-    gap: 0 12px;
+    gap: 0 10px;
     padding: 4px 0;
   }
 
