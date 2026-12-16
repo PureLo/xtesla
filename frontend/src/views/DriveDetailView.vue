@@ -10,7 +10,6 @@ import { t, unitLabel } from '../i18n'
 import { usePageLoading } from '../refresh'
 import type { DriveDetail, DriveSummary } from '../types'
 import {
-  averageSpeed,
   driveEndDetail,
   driveEndName,
   driveStartDetail,
@@ -18,6 +17,7 @@ import {
   formatDateTime,
   formatDuration,
   formatKm,
+  formatKWh,
   formatNumber,
 } from '../utils'
 
@@ -46,9 +46,6 @@ const groupIDs = computed(() => {
   return [...new Set(ids)].slice(0, 20)
 })
 
-const avgSpeed = computed(() =>
-  detail.value ? averageSpeed(detail.value.drive) : null,
-)
 const mapPoints = computed(
   () =>
     detail.value?.points.map((point) => ({
@@ -85,6 +82,8 @@ function mergeDetails(details: DriveDetail[]): DriveDetail {
   let distance: number | null = null
   let duration: number | null = null
   let speedMax: number | null = null
+  let rangeLoss: number | null = null
+  let energyConsumed: number | null = null
 
   for (const item of sorted) {
     const drive = item.drive
@@ -100,11 +99,21 @@ function mergeDetails(details: DriveDetail[]): DriveDetail {
           ? drive.speed_max_kmh
           : Math.max(speedMax, drive.speed_max_kmh)
     }
+    if (item.range_loss_km != null) {
+      rangeLoss = (rangeLoss ?? 0) + item.range_loss_km
+    }
+    if (item.energy_consumed_kwh != null) {
+      energyConsumed = (energyConsumed ?? 0) + item.energy_consumed_kwh
+    }
   }
 
   const points = sorted
     .flatMap((item) => item.points)
     .sort((left, right) => Date.parse(left.at) - Date.parse(right.at))
+  const avgConsumption =
+    energyConsumed != null && distance != null && distance > 0
+      ? (energyConsumed / distance) * 100
+      : null
 
   return {
     drive: {
@@ -119,6 +128,9 @@ function mergeDetails(details: DriveDetail[]): DriveDetail {
       end_longitude: last.end_longitude,
     },
     points,
+    range_loss_km: rangeLoss,
+    energy_consumed_kwh: energyConsumed,
+    avg_consumption_kwh_per_100km: avgConsumption,
   }
 }
 
@@ -134,7 +146,7 @@ function applyDetails(details: DriveDetail[], version: number) {
 }
 
 function cacheKey(driveID: number): string {
-  return `xtesla:cache:drive:v2:${driveID}`
+  return `xtesla:cache:drive:v3:${driveID}`
 }
 
 async function fetchDriveDetail(driveID: number): Promise<DriveDetail> {
@@ -207,7 +219,7 @@ watch(
 </script>
 
 <template>
-  <section class="view">
+  <section class="view drive-detail-view">
     <RouterLink to="/drives" class="back-link">
       {{ t('detail.backDrives') }}
     </RouterLink>
@@ -226,7 +238,7 @@ watch(
       </article>
       <div class="metric-grid detail-metrics">
         <article
-          v-for="index in 4"
+          v-for="index in 6"
           :key="index"
           class="metric-card card detail-metric-skeleton"
         >
@@ -234,7 +246,7 @@ watch(
           <strong class="skeleton skeleton-line"></strong>
         </article>
       </div>
-      <article class="card">
+      <article class="card drive-detail-map-card">
         <div class="section-head">
           <h2>{{ t('detail.tripTrack') }}</h2>
         </div>
@@ -327,12 +339,20 @@ watch(
           <strong>{{ formatKm(detail.drive.distance_km) }}</strong>
         </article>
         <article class="metric-card card">
-          <span>{{ t('detail.duration') }}</span>
-          <strong>{{ formatDuration(detail.drive.duration_min) }}</strong>
+          <span>{{ t('detail.rangeLoss') }}</span>
+          <strong>{{ formatKm(detail.range_loss_km) }}</strong>
         </article>
         <article class="metric-card card">
-          <span>{{ t('detail.avgSpeed') }}</span>
-          <strong>{{ formatNumber(avgSpeed, 0) }}<small> km/h</small></strong>
+          <span>{{ t('detail.energyConsumed') }}</span>
+          <strong>{{ formatKWh(detail.energy_consumed_kwh) }}</strong>
+        </article>
+        <article class="metric-card card">
+          <span>{{ t('detail.avgConsumption') }}</span>
+          <strong>{{ formatNumber(detail.avg_consumption_kwh_per_100km, 1) }}<small> kWh/100km</small></strong>
+        </article>
+        <article class="metric-card card">
+          <span>{{ t('detail.duration') }}</span>
+          <strong>{{ formatDuration(detail.drive.duration_min) }}</strong>
         </article>
         <article class="metric-card card">
           <span>{{ t('detail.maxSpeed') }}</span>
@@ -340,7 +360,7 @@ watch(
         </article>
       </div>
 
-      <article v-if="hasMap" class="card">
+      <article v-if="hasMap" class="card drive-detail-map-card">
         <div class="section-head">
           <h2>{{ t('detail.tripTrack') }}</h2>
           <span>{{ detail.points.length }} {{ unitLabel('unit.samples', detail.points.length) }}</span>
@@ -349,7 +369,7 @@ watch(
           :lat="mapLat"
           :lng="mapLng"
           :points="mapPoints"
-          height="260px"
+          height="clamp(180px, 27dvh, 260px)"
         />
       </article>
 

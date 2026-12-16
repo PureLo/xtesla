@@ -93,6 +93,9 @@ export interface DriveDetail {
   points: DrivePoint[]
   total_points?: number
   downsampled?: boolean
+  range_loss_km?: number | null
+  energy_consumed_kwh?: number | null
+  avg_consumption_kwh_per_100km?: number | null
 }
 
 export interface ChargeSummary {

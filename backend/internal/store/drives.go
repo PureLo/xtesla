@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -175,13 +176,78 @@ func (s *Store) DriveByID(ctx context.Context, driveID int) (DriveDetail, error)
 	if err != nil {
 		return DriveDetail{}, err
 	}
+	rangeLoss, energyConsumed, err := s.driveEnergy(ctx, driveID)
+	if err != nil {
+		return DriveDetail{}, err
+	}
 
 	return DriveDetail{
-		Drive:       drive,
-		Points:      points,
-		TotalPoints: totalPoints,
-		Downsampled: totalPoints > len(points),
+		Drive:                     drive,
+		Points:                    points,
+		TotalPoints:               totalPoints,
+		Downsampled:               totalPoints > len(points),
+		RangeLossKM:               rangeLoss,
+		EnergyConsumedKWh:         energyConsumed,
+		AvgConsumptionKWhPer100KM: driveAvgConsumption(energyConsumed, drive.DistanceKM),
 	}, nil
+}
+
+func (s *Store) driveEnergy(
+	ctx context.Context,
+	driveID int,
+) (*float64, *float64, error) {
+	var startRange, endRange, energyConsumed *float64
+	err := s.pool.QueryRow(ctx, `
+		WITH samples AS (
+			SELECT
+				power,
+				date,
+				lead(date) OVER (ORDER BY date) AS next_date,
+				lead(power) OVER (ORDER BY date) AS next_power
+			FROM positions
+			WHERE drive_id = $1
+			  AND power IS NOT NULL
+		),
+		energy AS (
+			SELECT sum(
+				((power + next_power) / 2.0)
+				* least(greatest(extract(epoch FROM (next_date - date)), 0), 120)
+				/ 3600
+			)::float8 AS consumed
+			FROM samples
+			WHERE next_date IS NOT NULL
+		)
+		SELECT
+			coalesce(d.start_ideal_range_km, d.start_rated_range_km)::float8,
+			coalesce(d.end_ideal_range_km, d.end_rated_range_km)::float8,
+			e.consumed
+		FROM drives d
+		CROSS JOIN energy e
+		WHERE d.id = $1`, driveID).Scan(
+		&startRange,
+		&endRange,
+		&energyConsumed,
+	)
+	if err != nil {
+		return nil, nil, err
+	}
+	return driveRangeLoss(startRange, endRange), energyConsumed, nil
+}
+
+func driveRangeLoss(startRange, endRange *float64) *float64 {
+	if startRange == nil || endRange == nil {
+		return nil
+	}
+	loss := math.Max(0, *startRange-*endRange)
+	return &loss
+}
+
+func driveAvgConsumption(energyKWh, distanceKM *float64) *float64 {
+	if energyKWh == nil || distanceKM == nil || *distanceKM <= 0 {
+		return nil
+	}
+	value := (*energyKWh / *distanceKM) * 100
+	return &value
 }
 
 func (s *Store) Tracks(

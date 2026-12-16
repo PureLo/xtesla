@@ -442,10 +442,3 @@ function formatCoordinatePlace(
   }
   return `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
 }
-
-export function averageSpeed(drive: DriveSummary): number | null {
-  if (!drive.distance_km || !drive.duration_min || drive.duration_min <= 0) {
-    return null
-  }
-  return (drive.distance_km / drive.duration_min) * 60
-}

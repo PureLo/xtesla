@@ -94,10 +94,13 @@ type TrackPoint struct {
 }
 
 type DriveDetail struct {
-	Drive       DriveSummary `json:"drive"`
-	Points      []DrivePoint `json:"points"`
-	TotalPoints int          `json:"total_points"`
-	Downsampled bool         `json:"downsampled"`
+	Drive                     DriveSummary `json:"drive"`
+	Points                    []DrivePoint `json:"points"`
+	TotalPoints               int          `json:"total_points"`
+	Downsampled               bool         `json:"downsampled"`
+	RangeLossKM               *float64     `json:"range_loss_km,omitempty"`
+	EnergyConsumedKWh         *float64     `json:"energy_consumed_kwh,omitempty"`
+	AvgConsumptionKWhPer100KM *float64     `json:"avg_consumption_kwh_per_100km,omitempty"`
 }
 
 type ChargeSummary struct {
