@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
+import BackLink from '../components/BackLink.vue'
 import DriveChart from '../components/DriveChart.vue'
 import LocationMap from '../components/LocationMap.vue'
 import { enrichDriveAddresses } from '../geocode'
@@ -220,9 +221,7 @@ watch(
 
 <template>
   <section class="view drive-detail-view">
-    <RouterLink to="/drives" class="back-link">
-      {{ t('detail.backDrives') }}
-    </RouterLink>
+    <BackLink to="/drives" :label="t('detail.backDrives')" />
 
     <template v-if="loading">
       <article class="card detail-route-skeleton">
@@ -256,9 +255,6 @@ watch(
 
     <div v-else-if="error" class="state-card error-state">
       <p>{{ error }}</p>
-      <RouterLink to="/drives" class="button">
-        {{ t('detail.backList') }}
-      </RouterLink>
     </div>
 
     <template v-else-if="detail">
@@ -369,7 +365,7 @@ watch(
           :lat="mapLat"
           :lng="mapLng"
           :points="mapPoints"
-          height="clamp(180px, 27dvh, 260px)"
+          height="clamp(176px, 26dvh, 260px)"
         />
       </article>
 

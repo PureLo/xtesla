@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
+import BackLink from '../components/BackLink.vue'
 import { t, unitLabel } from '../i18n'
 import ListSkeleton from '../components/ListSkeleton.vue'
 import RangeCustom from '../components/RangeCustom.vue'
@@ -375,14 +375,10 @@ onMounted(() => {
 <template>
   <section class="view sentry-view">
     <div class="view-head">
-      <div class="sentry-head-actions">
-        <RouterLink to="/" class="sentry-back-link">
-          {{ t('sentry.back') }}
-        </RouterLink>
-        <span v-if="sentry?.available" class="count-badge">
-          {{ t('sentry.badge', { range: rangeLabel, count: sentry.summary.triggers }) }}
-        </span>
-      </div>
+      <BackLink to="/" :label="t('sentry.back')" />
+      <span v-if="sentry?.available" class="count-badge">
+        {{ t('sentry.badge', { range: rangeLabel, count: sentry.summary.triggers }) }}
+      </span>
     </div>
 
     <div class="range-toolbar">

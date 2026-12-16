@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api } from '../api'
 import { readCacheStale, writeCache } from '../cache'
+import BackLink from '../components/BackLink.vue'
 import ChargeChart from '../components/ChargeChart.vue'
 import LocationMap from '../components/LocationMap.vue'
 import { enrichChargeAddresses } from '../geocode'
@@ -96,9 +97,7 @@ onMounted(loadCharge)
 
 <template>
   <section class="view charge-detail-view">
-    <RouterLink to="/charges" class="back-link">
-      {{ t('detail.backCharges') }}
-    </RouterLink>
+    <BackLink to="/charges" :label="t('detail.backCharges')" />
 
     <template v-if="loading">
       <article class="card charge-hero charge-hero-skeleton">
@@ -129,9 +128,6 @@ onMounted(loadCharge)
 
     <div v-else-if="error" class="state-card error-state">
       <p>{{ error }}</p>
-      <RouterLink to="/charges" class="button">
-        {{ t('detail.backList') }}
-      </RouterLink>
     </div>
 
     <template v-else-if="detail && charge">

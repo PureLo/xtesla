@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import BackLink from '../components/BackLink.vue'
 import LocationMap from '../components/LocationMap.vue'
 import { loadFootprintsData } from '../footprints'
 import { provinceCitySummary, t } from '../i18n'
@@ -106,14 +106,10 @@ onBeforeUnmount(() => {
 <template>
   <section class="view footprints-view">
     <div class="view-head">
-      <div class="footprints-head-actions">
-        <RouterLink to="/stats" class="footprints-back-link">
-          {{ t('footprints.back') }}
-        </RouterLink>
-        <span v-if="footprints" class="count-badge">
-          {{ t('footprints.tripCount', { count: footprints.summary.total_drives }) }}
-        </span>
-      </div>
+      <BackLink to="/stats" :label="t('footprints.back')" />
+      <span v-if="footprints" class="count-badge">
+        {{ t('footprints.tripCount', { count: footprints.summary.total_drives }) }}
+      </span>
     </div>
 
     <template v-if="loading && !footprints">

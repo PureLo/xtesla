@@ -2993,7 +2993,7 @@ h2 {
 
 .detail-map-skeleton {
   width: 100%;
-  height: clamp(180px, 27dvh, 260px);
+  height: clamp(176px, 26dvh, 260px);
   margin-top: 8px;
   border-radius: 14px;
 }
@@ -3097,12 +3097,6 @@ h2 {
   opacity: 0.55;
 }
 
-.back-link {
-  align-self: flex-start;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .detail-head {
   padding: 2px 2px 0;
 }
@@ -3204,29 +3198,6 @@ h2 {
   --footprint-accent: #4f7d5f;
   --footprint-accent-rgb: 79, 125, 95;
   --footprint-soft: #eef5f0;
-}
-
-.footprints-view .view-head {
-  align-items: flex-end;
-}
-
-.footprints-head-actions {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-}
-
-.footprints-back-link {
-  padding: 5px 8px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  color: var(--muted);
-  background: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 .footprint-summary {
@@ -4643,25 +4614,6 @@ h2 {
   --range-accent-rgb: var(--sentry-accent-rgb);
 }
 
-.sentry-head-actions {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.sentry-back-link {
-  padding: 5px 8px;
-  border: 1px solid rgba(var(--sentry-accent-rgb), 0.14);
-  border-radius: 9px;
-  color: var(--sentry-ink);
-  background: var(--sentry-soft);
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
 .charges-view {
   --range-accent: var(--state-charge-ink);
   --range-accent-rgb: var(--state-charge-rgb);
@@ -5231,16 +5183,6 @@ h2 {
 
   .footprints-view .view-head {
     flex: none;
-  }
-
-  .footprints-head-actions {
-    gap: 5px;
-  }
-
-  .footprints-back-link {
-    padding: 3px 6px;
-    border-radius: 7px;
-    font-size: 9px;
   }
 
   .footprint-summary {
@@ -5892,16 +5834,6 @@ h2 {
     flex: none;
   }
 
-  .sentry-head-actions {
-    gap: 5px;
-  }
-
-  .sentry-back-link {
-    padding: 3px 6px;
-    border-radius: 7px;
-    font-size: 9px;
-  }
-
   .sentry-filters {
     gap: 2px;
     padding: 2px;
@@ -6095,9 +6027,9 @@ h2 {
 
   .charges-view .view-mode-switch button,
   .drives-view .view-mode-switch button {
-    min-height: 44px;
-    padding: 10px 13px;
-    font-size: 12px;
+    min-height: 30px;
+    padding: 5px 10px;
+    font-size: 11px;
   }
 
   .drives-view .range-stat,
@@ -6149,15 +6081,6 @@ h2 {
   .charges-view .charge-map-note {
     color: var(--muted);
     font-size: 11px;
-  }
-
-  .sentry-view .sentry-back-link {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
-    padding: 10px 13px;
-    border-radius: 10px;
-    font-size: 12px;
   }
 
   .sentry-view .sentry-kpi {
@@ -6255,13 +6178,8 @@ h2 {
 }
 
 @media (max-width: 639px) {
-  .drive-detail-view .back-link {
-    font-size: 11px;
-    line-height: 1;
-  }
-
   .drive-detail-view .trip-route-card {
-    padding: 9px 12px;
+    padding: 8px 12px;
   }
 
   .drive-detail-view .trip-route-stop {
@@ -6307,11 +6225,11 @@ h2 {
   }
 
   .drive-detail-view .detail-metrics {
-    gap: 6px;
+    gap: 5px;
   }
 
   .drive-detail-view .metric-card {
-    min-height: 54px;
+    min-height: 52px;
     padding: 7px 10px;
     border-radius: 13px;
   }
@@ -6327,7 +6245,7 @@ h2 {
   }
 
   .drive-detail-view .detail-metric-skeleton {
-    min-height: 54px;
+    min-height: 52px;
     padding: 7px 10px;
   }
 
@@ -6832,8 +6750,7 @@ html[data-theme="dark"] .recent-tab:active {
 html[data-theme="dark"] .button,
 html[data-theme="dark"] .stats-controls,
 html[data-theme="dark"] .month-nav,
-html[data-theme="dark"] .range-custom-apply,
-html[data-theme="dark"] .footprints-back-link {
+html[data-theme="dark"] .range-custom-apply {
   color: var(--text);
   background: #1a222d;
 }
