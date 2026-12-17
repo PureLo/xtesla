@@ -91,6 +91,16 @@ export function formatKWh(value: number | null | undefined, digits = 1): string 
   return `${value.toFixed(digits)} kWh`
 }
 
+export function formatConsumption(
+  value: number | null | undefined,
+  digits = 1,
+): string {
+  if (value == null || Number.isNaN(value)) {
+    return '--'
+  }
+  return `${value.toFixed(digits)} kWh/100km`
+}
+
 export function formatPower(value: number | null | undefined, digits = 0): string {
   if (value == null || Number.isNaN(value)) {
     return '--'

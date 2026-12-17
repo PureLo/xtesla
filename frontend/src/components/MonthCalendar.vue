@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { localeTag, t } from '../i18n'
 import type { CalendarDay } from '../types'
-import { formatMonthName, formatNumber } from '../utils'
+import { formatKWh, formatMonthName, formatNumber } from '../utils'
 
 interface CalendarCell {
   date: string
@@ -135,6 +135,7 @@ function dayLabel(cell: CalendarCell): string {
     chargeGain: formatRange(cell.stat.charge_range_gain_km, 'charge'),
     parked: cell.stat.parked_duration_min,
     parkLoss: formatRange(cell.stat.parked_range_loss_km, 'park'),
+    energy: formatKWh(cell.stat.energy_consumed_kwh),
   })
 }
 

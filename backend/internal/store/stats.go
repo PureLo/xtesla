@@ -51,20 +51,45 @@ func (s *Store) MonthlyStats(ctx context.Context, carID, months int) (Stats, err
 		return Stats{}, err
 	}
 
+	rangeByDay, err := s.dailyRangeStats(
+		ctx,
+		carID,
+		first,
+		first.AddDate(0, months, 0),
+	)
+	if err != nil {
+		return Stats{}, err
+	}
+	energyRate, err := s.driveEnergyRateKWhPerKM(ctx, carID)
+	if err != nil {
+		return Stats{}, err
+	}
+
 	result := Stats{Months: make([]MonthStat, 0, months)}
 	for i := 0; i < months; i++ {
 		month := first.AddDate(0, i, 0).Format("2006-01")
 		value := byMonth[month]
+		monthRange := summarizeRangeStats(rangeByDay, month)
+		monthEnergy := energyFromRange(monthRange.DriveRangeLossKM, energyRate)
 		result.Months = append(result.Months, MonthStat{
-			Month:       month,
-			Drives:      value.drives,
-			DistanceKM:  value.distanceKM,
-			DurationMin: value.durationMin,
+			Month:                     month,
+			Drives:                    value.drives,
+			DistanceKM:                value.distanceKM,
+			DurationMin:               value.durationMin,
+			EnergyConsumedKWh:         monthEnergy,
+			AvgConsumptionKWhPer100KM: averageEnergyConsumption(monthEnergy, value.distanceKM),
 		})
 		result.Totals.Drives += value.drives
 		result.Totals.DistanceKM += value.distanceKM
 		result.Totals.DurationMin += value.durationMin
 	}
+	totalRange := summarizeRangeStats(rangeByDay, "")
+	totalEnergy := energyFromRange(totalRange.DriveRangeLossKM, energyRate)
+	result.Totals.EnergyConsumedKWh = totalEnergy
+	result.Totals.AvgConsumptionKWhPer100KM = averageEnergyConsumption(
+		totalEnergy,
+		result.Totals.DistanceKM,
+	)
 
 	return result, nil
 }
@@ -121,10 +146,18 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 	if err != nil {
 		return CalendarStats{}, err
 	}
+	energyRate, err := s.driveEnergyRateKWhPerKM(ctx, carID)
+	if err != nil {
+		return CalendarStats{}, err
+	}
 	yearRange := summarizeRangeStats(rangeByDay, "")
 	result.YearTotals.DriveRangeLossKM = yearRange.DriveRangeLossKM
 	result.YearTotals.ChargeRangeGainKM = yearRange.ChargeRangeGainKM
 	result.YearTotals.ParkedRangeLossKM = yearRange.ParkedRangeLossKM
+	result.YearTotals.EnergyConsumedKWh = energyFromRange(
+		yearRange.DriveRangeLossKM,
+		energyRate,
+	)
 
 	if err := s.pool.QueryRow(ctx, `
 		SELECT count(*), coalesce(sum(distance), 0), coalesce(sum(duration_min), 0)
@@ -137,6 +170,10 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 	); err != nil {
 		return CalendarStats{}, err
 	}
+	result.YearTotals.AvgConsumptionKWhPer100KM = averageEnergyConsumption(
+		result.YearTotals.EnergyConsumedKWh,
+		result.YearTotals.DistanceKM,
+	)
 
 	if err := s.pool.QueryRow(ctx, `
 		SELECT
@@ -243,11 +280,17 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 		}
 		charge := chargesByMonth[key]
 		monthRange := summarizeRangeStats(rangeByDay, key)
+		monthEnergy := energyFromRange(monthRange.DriveRangeLossKM, energyRate)
 		item.Charges = charge.charges
 		item.ChargeDurationMin = charge.durationMin
 		item.DriveRangeLossKM = monthRange.DriveRangeLossKM
 		item.ChargeRangeGainKM = monthRange.ChargeRangeGainKM
 		item.ParkedRangeLossKM = monthRange.ParkedRangeLossKM
+		item.EnergyConsumedKWh = monthEnergy
+		item.AvgConsumptionKWhPer100KM = averageEnergyConsumption(
+			monthEnergy,
+			item.DistanceKM,
+		)
 		item.ParkedDurationMin = parkedDurationMinutes(
 			monthStart,
 			monthEnd,
@@ -354,6 +397,14 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 		day.DriveRangeLossKM = dayRange.DriveRangeLossKM
 		day.ChargeRangeGainKM = dayRange.ChargeRangeGainKM
 		day.ParkedRangeLossKM = dayRange.ParkedRangeLossKM
+		day.EnergyConsumedKWh = energyFromRange(
+			dayRange.DriveRangeLossKM,
+			energyRate,
+		)
+		day.AvgConsumptionKWhPer100KM = averageEnergyConsumption(
+			day.EnergyConsumedKWh,
+			day.DistanceKM,
+		)
 		dayStart, err := time.ParseInLocation("2006-01-02", date, s.loc)
 		if err != nil {
 			continue
@@ -372,9 +423,18 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 		result.MonthTotals.ChargeDurationMin += day.ChargeDurationMin
 	}
 	monthRange := summarizeRangeStats(rangeByDay, monthStartLocal.Format("2006-01"))
+	monthEnergy := energyFromRange(
+		monthRange.DriveRangeLossKM,
+		energyRate,
+	)
 	result.MonthTotals.DriveRangeLossKM = monthRange.DriveRangeLossKM
 	result.MonthTotals.ChargeRangeGainKM = monthRange.ChargeRangeGainKM
 	result.MonthTotals.ParkedRangeLossKM = monthRange.ParkedRangeLossKM
+	result.MonthTotals.EnergyConsumedKWh = monthEnergy
+	result.MonthTotals.AvgConsumptionKWhPer100KM = averageEnergyConsumption(
+		monthEnergy,
+		result.MonthTotals.DistanceKM,
+	)
 	result.MonthTotals.ParkedDurationMin = parkedDurationMinutes(
 		monthStartLocal,
 		monthEndLocal,
@@ -383,6 +443,60 @@ func (s *Store) CalendarStats(ctx context.Context, carID, year, month int) (Cale
 	)
 
 	return result, nil
+}
+
+func (s *Store) driveEnergyRateKWhPerKM(
+	ctx context.Context,
+	carID int,
+) (float64, error) {
+	var rate float64
+	err := s.pool.QueryRow(ctx, `
+		SELECT coalesce(
+			(
+				SELECT
+					sum(charge_energy_added)::float8
+					/ nullif(sum(range_gain_km), 0)::float8
+				FROM (
+					SELECT
+						charge_energy_added::float8,
+						(
+							coalesce(end_ideal_range_km, end_rated_range_km)
+							- coalesce(start_ideal_range_km, start_rated_range_km)
+						)::float8 AS range_gain_km
+					FROM charging_processes
+					WHERE car_id = $1
+					  AND charge_energy_added IS NOT NULL
+					  AND charge_energy_added > 0
+					  AND coalesce(start_ideal_range_km, start_rated_range_km) IS NOT NULL
+					  AND coalesce(end_ideal_range_km, end_rated_range_km) IS NOT NULL
+				) samples
+				WHERE range_gain_km > 20
+			),
+			(SELECT efficiency::float8 FROM cars WHERE id = $1),
+			0
+		)`, carID).Scan(&rate)
+	if err != nil {
+		return 0, err
+	}
+	if rate < 0 {
+		return 0, nil
+	}
+	return rate, nil
+}
+
+func energyFromRange(rangeLossKM, rateKWhPerKM float64) float64 {
+	if rangeLossKM <= 0 || rateKWhPerKM <= 0 {
+		return 0
+	}
+	return rangeLossKM * rateKWhPerKM
+}
+
+func averageEnergyConsumption(energyKWh, distanceKM float64) *float64 {
+	if energyKWh <= 0 || distanceKM <= 0 {
+		return nil
+	}
+	value := (energyKWh / distanceKM) * 100
+	return &value
 }
 
 func includeRangeOnlyDays(

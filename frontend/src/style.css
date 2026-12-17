@@ -2851,13 +2851,15 @@ h2 {
   margin-top: 12px;
 }
 
-.stats-overview-skeleton .state-overview-foot {
-  gap: 12px;
+.stats-overview-skeleton .state-energy-row {
+  margin-top: 10px;
 }
 
-.stats-overview-skeleton .state-overview-foot .skeleton {
-  width: 58px;
-  height: 8px;
+.stats-overview-skeleton .skeleton-state-energy {
+  display: block;
+  width: 100%;
+  height: 58px;
+  border-radius: 12px;
 }
 
 .calendar-skeleton-card {
@@ -3500,30 +3502,6 @@ h2 {
   white-space: nowrap;
 }
 
-.state-overview-distance {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 1px;
-}
-
-.state-overview-distance > span {
-  color: var(--muted-2);
-  font-size: 8px;
-  font-weight: 600;
-}
-
-.state-overview-distance strong {
-  color: var(--stats-ink);
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  line-height: 1.1;
-  letter-spacing: -0.03em;
-  white-space: nowrap;
-}
-
 .state-kpi-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3664,28 +3642,50 @@ h2 {
   background: var(--state-park);
 }
 
-.state-overview-foot {
+.state-energy-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.state-energy-item {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 10px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(18, 24, 38, 0.06);
+  min-width: 0;
+  min-height: 58px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(var(--stats-accent-rgb), 0.08);
+}
+
+.state-energy-item > span {
+  flex: none;
   color: var(--muted);
-  font-size: 9px;
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.state-overview-foot strong {
-  color: var(--text);
-  font-size: 11px;
+.state-energy-item > strong {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--stats-ink);
+  font-size: 16px;
   font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.state-overview-foot > span + span::before {
-  margin-right: 6px;
-  color: var(--muted-2);
-  content: "·";
+.state-energy-item > strong small {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: 0.6em;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 
 .state-pill {
@@ -4138,7 +4138,8 @@ h2 {
 }
 
 .year-month-card.active .year-month-top small,
-.year-month-card.active .year-month-duration {
+.year-month-card.active .year-month-duration,
+.year-month-card.active .year-month-energy {
   color: rgba(255, 255, 255, 0.76);
 }
 
@@ -4189,7 +4190,8 @@ h2 {
 }
 
 .year-month-top small,
-.year-month-duration {
+.year-month-duration,
+.year-month-energy {
   overflow: hidden;
   color: var(--muted-2);
   font-size: 9px;
@@ -4349,6 +4351,30 @@ h2 {
 
 .selected-day-state.park .selected-day-state-label i {
   background: var(--state-park);
+}
+
+.selected-day-energy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 12px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(18, 24, 38, 0.06);
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.selected-day-energy > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.selected-day-energy strong {
+  color: var(--stats-ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
 }
 
 .selected-day-charge-link {
@@ -5451,14 +5477,6 @@ h2 {
     font-size: 8px;
   }
 
-  .state-overview-distance > span {
-    font-size: 7.5px;
-  }
-
-  .state-overview-distance strong {
-    font-size: 16px;
-  }
-
   .state-kpi-grid {
     gap: 0;
     margin-top: 5px;
@@ -5497,6 +5515,26 @@ h2 {
   .state-share-bar {
     height: 4px;
     margin-top: 4px;
+  }
+
+  .state-energy-row {
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .state-energy-item {
+    min-height: 50px;
+    gap: 2px;
+    padding: 7px 8px;
+    border-radius: 10px;
+  }
+
+  .state-energy-item > span {
+    font-size: 9px;
+  }
+
+  .state-energy-item > strong {
+    font-size: 13px;
   }
 
   .stats-mode-panel {
@@ -5721,6 +5759,16 @@ h2 {
     display: none;
   }
 
+  .selected-day-energy {
+    gap: 2px 8px;
+    padding-top: 4px;
+    font-size: 8px;
+  }
+
+  .selected-day-energy strong {
+    font-size: 10px;
+  }
+
   .calendar-legend {
     justify-content: flex-start;
     gap: 3px;
@@ -5807,6 +5855,15 @@ h2 {
 
   .year-month-meter,
   .year-month-duration {
+    display: none;
+  }
+
+  .year-month-energy {
+    font-size: 7px;
+    line-height: 1.2;
+  }
+
+  .year-month-rate {
     display: none;
   }
 
@@ -6312,9 +6369,9 @@ h2 {
     margin-top: 4px;
   }
 
-  .stats-overview-skeleton .state-overview-foot {
-    margin-top: 4px;
-    padding-top: 4px;
+  .stats-overview-skeleton .skeleton-state-energy {
+    height: 50px;
+    border-radius: 10px;
   }
 
   .calendar-skeleton-card {
@@ -6840,6 +6897,10 @@ html[data-theme="dark"] .year-month-state.park {
 
 html[data-theme="dark"] .selected-day-state + .selected-day-state {
   border-left-color: var(--line);
+}
+
+html[data-theme="dark"] .selected-day-energy {
+  border-top-color: var(--line);
 }
 
 html[data-theme="dark"] .state-share-bar,

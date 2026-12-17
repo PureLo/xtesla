@@ -66,7 +66,7 @@ TeslaMate and Grafana bind to `127.0.0.1` by default. xtesla rejects LAN IP and 
 - Sentry log (opened from the Vehicle page): reads the local SQLite `sentry_logs` from the WeChat TeslaMate bot and shows trigger counts, active days, locations, the latest trigger, a trend for the selected range, and trigger sessions; the mount is read-only and no addresses are uploaded
 - Current position is shown as an arrow marker that rotates with the heading
 - The refresh button in the title bar clears browser page caches (except city-boundary caches) and reloads the page
-- Driving calendar: yearly, monthly, and daily summaries on one screen, with range gained or lost while driving, charging, and parking; selecting a date shows that day's drives below
+- Driving calendar: yearly, monthly, and daily summaries on one screen, with range gained or lost while driving, charging, and parking; the overview, monthly cards, and daily details show energy used (kWh) and average consumption, and selecting a date shows that day's drives below
 - Days with charging sessions link directly to that day's charging details
 - Mobile-first layout with add-to-home-screen support
 
@@ -542,6 +542,7 @@ None of the endpoints require login.
 - The OSM tile URL can be replaced with `VITE_MAP_TILE_URL`.
 - A single drive returns at most about 400 simplified track points to avoid loading tens of thousands of positions on a phone.
 - Drive energy metrics are computed per drive: range loss is the start-to-end ideal-range difference (rated range fallback, clamped at zero); energy consumed integrates `positions.power` over time, capping each sampling interval at 120 seconds; average consumption is energy consumed divided by distance, in kWh/100 km.
+- Statistics energy consumption uses the same range-loss baseline: battery energy per km comes from valid charging sessions (`charge_energy_added / range gain`), falling back to `cars.efficiency`; average consumption is total energy used divided by distance, in kWh/100 km.
 - The drives and charging pages both use a List / Map switch below the summary cards and default to List mode. The drives page loads filtered tracks only in Map mode, and changing the filter discards the previous track summary.
 - The range-track endpoint uses at most the latest 80 drives and about 64 simplified points per drive. If the limit is exceeded, the response includes a `truncated` flag.
 - City-footprint results are cached in the backend for 5 minutes. A request with `refresh=1` recalculates them.

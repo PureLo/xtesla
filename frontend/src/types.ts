@@ -269,6 +269,8 @@ export interface MonthStat {
   charge_range_gain_km: number
   parked_duration_min: number
   parked_range_loss_km: number
+  energy_consumed_kwh: number
+  avg_consumption_kwh_per_100km?: number | null
 }
 
 export interface StatsTotals {
@@ -281,6 +283,8 @@ export interface StatsTotals {
   charge_range_gain_km: number
   parked_duration_min: number
   parked_range_loss_km: number
+  energy_consumed_kwh: number
+  avg_consumption_kwh_per_100km?: number | null
 }
 
 export interface Stats {
@@ -299,6 +303,8 @@ export interface CalendarDay {
   charge_range_gain_km: number
   parked_duration_min: number
   parked_range_loss_km: number
+  energy_consumed_kwh: number
+  avg_consumption_kwh_per_100km?: number | null
 }
 
 export interface CalendarStats {

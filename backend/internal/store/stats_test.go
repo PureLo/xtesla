@@ -1,6 +1,38 @@
 package store
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
+
+func TestEnergyFromRange(t *testing.T) {
+	if got := energyFromRange(0, 0.13); got != 0 {
+		t.Fatalf("energyFromRange(0, 0.13) = %v, want 0", got)
+	}
+	if got := energyFromRange(20, 0); got != 0 {
+		t.Fatalf("energyFromRange(20, 0) = %v, want 0", got)
+	}
+	if got := energyFromRange(20, 0.13); math.Abs(got-2.6) > 1e-9 {
+		t.Fatalf("energyFromRange(20, 0.13) = %v, want 2.6", got)
+	}
+}
+
+func TestAverageEnergyConsumption(t *testing.T) {
+	if got := averageEnergyConsumption(0, 10); got != nil {
+		t.Fatalf("averageEnergyConsumption(0, 10) = %v, want nil", *got)
+	}
+	if got := averageEnergyConsumption(2, 0); got != nil {
+		t.Fatalf("averageEnergyConsumption() = %v, want nil", *got)
+	}
+
+	value := averageEnergyConsumption(3.7, 26)
+	if value == nil {
+		t.Fatal("averageEnergyConsumption() = nil, want 14.23")
+	}
+	if *value < 14.23 || *value > 14.24 {
+		t.Fatalf("averageEnergyConsumption() = %v, want 14.23", *value)
+	}
+}
 
 func TestIncludeRangeOnlyDays(t *testing.T) {
 	days := map[string]*CalendarDay{

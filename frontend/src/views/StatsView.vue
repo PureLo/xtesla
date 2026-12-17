@@ -21,8 +21,10 @@ import {
   driveEndLabel,
   driveStartLabel,
   formatCompactDuration,
+  formatConsumption,
   formatDuration,
   formatKm,
+  formatKWh,
   formatMonthDay,
   formatMonthName,
   formatNumber,
@@ -70,20 +72,6 @@ const selectedMonthKey = computed(
   () => `${displayYear.value}-${String(displayMonth.value).padStart(2, '0')}`,
 )
 
-const activeMonthCount = computed(
-  () =>
-    calendar.value?.months.filter(
-      (item) => item.drives > 0 || item.charges > 0,
-    ).length ?? 0,
-)
-
-const activeDayCount = computed(
-  () =>
-    calendar.value?.days.filter(
-      (day) => day.drives > 0 || day.charges > 0,
-    ).length ?? 0,
-)
-
 const activeTotals = computed<StatsTotals | null>(() => {
   if (!calendar.value) {
     return null
@@ -91,14 +79,6 @@ const activeTotals = computed<StatsTotals | null>(() => {
   return viewMode.value === 'year'
     ? calendar.value.year_totals
     : calendar.value.month_totals
-})
-
-const activeAverageTripDistance = computed(() => {
-  const totals = activeTotals.value
-  if (!totals?.drives) {
-    return 0
-  }
-  return totals.distance_km / totals.drives
 })
 
 const maximumMonthDistance = computed(() =>
@@ -136,7 +116,7 @@ async function loadCalendar(
   const version = ++requestVersion
   calendarLoading.value = true
   error.value = ''
-  const key = `xtesla:cache:calendar:v2:${vehicleID}:${targetYear}-${targetMonth}`
+  const key = `xtesla:cache:calendar:v3:${vehicleID}:${targetYear}-${targetMonth}`
   const cached = readCacheStale<CalendarStats>(key, CALENDAR_STALE_TTL)
   if (cached) {
     applyCalendar(cached, preferredDate)
@@ -288,6 +268,10 @@ function monthBarWidth(item: MonthStat): string {
   return `${Math.max(6, Math.min(100, ratio * 100))}%`
 }
 
+function monthEnergyLabel(item: MonthStat): string {
+  return item.drives > 0 ? formatKWh(item.energy_consumed_kwh) : '--'
+}
+
 function rangeShare(stats: StatsTotals | MonthStat, kind: StateKind): string {
   const drive = Math.max(0, stats.drive_range_loss_km)
   const charge = Math.max(0, stats.charge_range_gain_km)
@@ -414,12 +398,6 @@ onBeforeUnmount(() => {
               }}
             </span>
           </div>
-          <div class="state-overview-distance">
-            <span>{{ t('stats.driving') }}</span>
-            <strong>
-              {{ formatKm(activeTotals.distance_km, viewMode === 'year' ? 0 : 1) }}
-            </strong>
-          </div>
         </div>
         <div class="state-kpi-grid">
           <div class="state-kpi drive">
@@ -471,17 +449,38 @@ onBeforeUnmount(() => {
           ></i>
           <i class="park" :style="{ width: rangeShare(activeTotals, 'park') }"></i>
         </div>
-        <div class="state-overview-foot">
-          <span>
-            {{ t('stats.averageTrip') }}
-            <strong>{{ formatKm(activeAverageTripDistance, 1) }}</strong>
-          </span>
-          <span v-if="viewMode === 'year'">
-            {{ t('stats.activeMonths', { count: activeMonthCount }) }}
-          </span>
-          <span v-else>
-            {{ t('stats.activeDays', { count: activeDayCount }) }}
-          </span>
+        <div class="state-energy-row">
+          <div class="state-energy-item">
+            <span>{{ t('stats.distance') }}</span>
+            <strong>
+              {{
+                formatNumber(
+                  activeTotals.distance_km,
+                  viewMode === 'year' ? 0 : 1,
+                )
+              }}
+              <small>km</small>
+            </strong>
+          </div>
+          <div class="state-energy-item">
+            <span>{{ t('stats.energyConsumed') }}</span>
+            <strong>
+              {{ formatNumber(activeTotals.energy_consumed_kwh, 1) }}
+              <small>kWh</small>
+            </strong>
+          </div>
+          <div class="state-energy-item">
+            <span>{{ t('stats.avgConsumption') }}</span>
+            <strong>
+              {{
+                formatNumber(
+                  activeTotals.avg_consumption_kwh_per_100km,
+                  1,
+                )
+              }}
+              <small>kWh/100km</small>
+            </strong>
+          </div>
         </div>
       </article>
 
@@ -531,6 +530,10 @@ onBeforeUnmount(() => {
                         'loss',
                       ),
                       distance: formatKm(item.distance_km),
+                      energy: formatKWh(item.energy_consumed_kwh),
+                      consumption: formatConsumption(
+                        item.avg_consumption_kwh_per_100km,
+                      ),
                     })
                   "
                   @click="openMonth(Number(item.month.slice(5)))"
@@ -550,6 +553,12 @@ onBeforeUnmount(() => {
                   <small class="year-month-duration">
                     {{ t('stats.driving') }}
                     {{ formatDuration(item.duration_min) }}
+                  </small>
+                  <small class="year-month-energy">
+                    {{ monthEnergyLabel(item) }}
+                    <span class="year-month-rate">
+                      · {{ formatConsumption(item.avg_consumption_kwh_per_100km) }}
+                    </span>
                   </small>
                   <span class="year-month-states">
                     <span
@@ -682,6 +691,24 @@ onBeforeUnmount(() => {
                 </small>
               </div>
             </div>
+            <div class="selected-day-energy">
+              <span>
+                {{ t('stats.energyConsumed') }}
+                <strong>
+                  {{ formatKWh(selectedDay?.energy_consumed_kwh ?? 0) }}
+                </strong>
+              </span>
+              <span>
+                {{ t('stats.avgConsumption') }}
+                <strong>
+                  {{
+                    formatConsumption(
+                      selectedDay?.avg_consumption_kwh_per_100km,
+                    )
+                  }}
+                </strong>
+              </span>
+            </div>
             <RouterLink
               v-if="selectedDay && selectedDay.charges > 0"
               class="selected-day-charge-link"
@@ -786,11 +813,11 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <span class="skeleton skeleton-line stats-skeleton-share"></span>
-        <div class="state-overview-foot">
+        <div class="state-energy-row">
           <span
             v-for="index in 3"
             :key="index"
-            class="skeleton skeleton-line stats-skeleton-foot"
+            class="skeleton skeleton-state-energy"
           ></span>
         </div>
       </article>

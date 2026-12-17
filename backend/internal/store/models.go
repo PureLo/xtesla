@@ -245,28 +245,32 @@ type DrivePage struct {
 }
 
 type MonthStat struct {
-	Month             string  `json:"month"`
-	Drives            int     `json:"drives"`
-	DistanceKM        float64 `json:"distance_km"`
-	DurationMin       int64   `json:"duration_min"`
-	DriveRangeLossKM  float64 `json:"drive_range_loss_km"`
-	Charges           int     `json:"charges"`
-	ChargeDurationMin int64   `json:"charge_duration_min"`
-	ChargeRangeGainKM float64 `json:"charge_range_gain_km"`
-	ParkedDurationMin int64   `json:"parked_duration_min"`
-	ParkedRangeLossKM float64 `json:"parked_range_loss_km"`
+	Month                     string   `json:"month"`
+	Drives                    int      `json:"drives"`
+	DistanceKM                float64  `json:"distance_km"`
+	DurationMin               int64    `json:"duration_min"`
+	DriveRangeLossKM          float64  `json:"drive_range_loss_km"`
+	Charges                   int      `json:"charges"`
+	ChargeDurationMin         int64    `json:"charge_duration_min"`
+	ChargeRangeGainKM         float64  `json:"charge_range_gain_km"`
+	ParkedDurationMin         int64    `json:"parked_duration_min"`
+	ParkedRangeLossKM         float64  `json:"parked_range_loss_km"`
+	EnergyConsumedKWh         float64  `json:"energy_consumed_kwh"`
+	AvgConsumptionKWhPer100KM *float64 `json:"avg_consumption_kwh_per_100km,omitempty"`
 }
 
 type StatsTotals struct {
-	Drives            int     `json:"drives"`
-	DistanceKM        float64 `json:"distance_km"`
-	DurationMin       int64   `json:"duration_min"`
-	DriveRangeLossKM  float64 `json:"drive_range_loss_km"`
-	Charges           int     `json:"charges"`
-	ChargeDurationMin int64   `json:"charge_duration_min"`
-	ChargeRangeGainKM float64 `json:"charge_range_gain_km"`
-	ParkedDurationMin int64   `json:"parked_duration_min"`
-	ParkedRangeLossKM float64 `json:"parked_range_loss_km"`
+	Drives                    int      `json:"drives"`
+	DistanceKM                float64  `json:"distance_km"`
+	DurationMin               int64    `json:"duration_min"`
+	DriveRangeLossKM          float64  `json:"drive_range_loss_km"`
+	Charges                   int      `json:"charges"`
+	ChargeDurationMin         int64    `json:"charge_duration_min"`
+	ChargeRangeGainKM         float64  `json:"charge_range_gain_km"`
+	ParkedDurationMin         int64    `json:"parked_duration_min"`
+	ParkedRangeLossKM         float64  `json:"parked_range_loss_km"`
+	EnergyConsumedKWh         float64  `json:"energy_consumed_kwh"`
+	AvgConsumptionKWhPer100KM *float64 `json:"avg_consumption_kwh_per_100km,omitempty"`
 }
 
 type Stats struct {
@@ -275,16 +279,18 @@ type Stats struct {
 }
 
 type CalendarDay struct {
-	Date              string  `json:"date"`
-	Drives            int     `json:"drives"`
-	DistanceKM        float64 `json:"distance_km"`
-	DurationMin       int64   `json:"duration_min"`
-	DriveRangeLossKM  float64 `json:"drive_range_loss_km"`
-	Charges           int     `json:"charges"`
-	ChargeDurationMin int64   `json:"charge_duration_min"`
-	ChargeRangeGainKM float64 `json:"charge_range_gain_km"`
-	ParkedDurationMin int64   `json:"parked_duration_min"`
-	ParkedRangeLossKM float64 `json:"parked_range_loss_km"`
+	Date                      string   `json:"date"`
+	Drives                    int      `json:"drives"`
+	DistanceKM                float64  `json:"distance_km"`
+	DurationMin               int64    `json:"duration_min"`
+	DriveRangeLossKM          float64  `json:"drive_range_loss_km"`
+	Charges                   int      `json:"charges"`
+	ChargeDurationMin         int64    `json:"charge_duration_min"`
+	ChargeRangeGainKM         float64  `json:"charge_range_gain_km"`
+	ParkedDurationMin         int64    `json:"parked_duration_min"`
+	ParkedRangeLossKM         float64  `json:"parked_range_loss_km"`
+	EnergyConsumedKWh         float64  `json:"energy_consumed_kwh"`
+	AvgConsumptionKWhPer100KM *float64 `json:"avg_consumption_kwh_per_100km,omitempty"`
 }
 
 type CalendarStats struct {
